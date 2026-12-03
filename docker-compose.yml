@@ -1,0 +1,50 @@
+# Centro de Mando — despliegue local con Docker.
+#   docker compose up --build -d     ->  http://localhost:8080
+#
+# Seguridad aplicada:
+#   - Solo el frontend publica puerto, y únicamente en 127.0.0.1 (no visible en tu red).
+#   - El backend vive en una red interna sin salida a Internet.
+#   - Contenedores sin root, sistema de archivos de solo lectura, sin capabilities.
+name: centro-de-mando
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+
+services:
+  backend:
+    build: ./backend
+    <<: *hardening
+    environment:
+      CDM_DATA_DIR: /data
+      CDM_WATCH_FORCE_POLLING: "true" # los eventos de Windows no cruzan el bind-mount
+      CDM_ALLOWED_ORIGINS: '["http://localhost:8080","http://127.0.0.1:8080"]'
+      CDM_ALLOWED_HOSTS: '["localhost","127.0.0.1","backend"]'
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ./data:/data
+      # Al activar Google: descomenta y quita `internal: true` de la red `private`.
+      # - ./secrets:/secrets:ro
+    tmpfs: [/tmp]
+    networks: [private]
+    mem_limit: 256m
+    pids_limit: 100
+
+  frontend:
+    build: ./frontend
+    <<: *hardening
+    ports:
+      - "127.0.0.1:8080:8080"
+    tmpfs: [/tmp, /var/cache/nginx]
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks: [private, public]
+    mem_limit: 128m
+
+networks:
+  private:
+    internal: true
+  public: {}
