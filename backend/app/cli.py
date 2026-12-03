@@ -35,10 +35,16 @@ def cmd_daily_report(args: argparse.Namespace) -> int:
 
 
 def cmd_google_auth(_: argparse.Namespace) -> int:
-    from app.providers.google_auth import run_consent_flow
+    from app.providers.google_auth import GoogleUnavailableError, run_consent_flow
+    from app.services.auth import effective_sync_email
 
     s = get_settings()
-    run_consent_flow(s.google_client_secret_file, s.google_token_file)
+    try:
+        # El token queda ligado a la cuenta de sincronización (si está definida; ver CDM_GOOGLE_SYNC_EMAIL).
+        run_consent_flow(s.google_client_secret_file, s.google_token_file, effective_sync_email(s))
+    except GoogleUnavailableError as exc:
+        print(f"{exc} (ruta esperada: {s.google_client_secret_file})", file=sys.stderr)
+        return 1
     print(f"Token guardado en {s.google_token_file}")
     return 0
 

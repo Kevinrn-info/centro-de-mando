@@ -23,7 +23,7 @@ class FakeTasks:
             raise FakeHttpError(500, r"C:\secreto\token.json no accesible")
         return task.google_task_id or f"rt-{task.id}"
 
-    def delete_task(self, remote_id):
+    def delete_task(self, remote_id, task_id):
         self.deleted.append(remote_id)
 
 
@@ -34,7 +34,7 @@ class FakeCal:
     def upsert_event(self, task):
         return task.google_event_id or f"re-{task.id}"
 
-    def delete_event(self, remote_id):
+    def delete_event(self, remote_id, task_id):
         self.deleted.append(remote_id)
 
 
@@ -145,7 +145,7 @@ def _task(**kw):
 
 def _cal(monkeypatch, script):
     svc = FakeService(script)
-    monkeypatch.setattr(g, "build_service", lambda *a: svc)
+    monkeypatch.setattr(g, "build_service", lambda *a, **k: svc)
     return g.GoogleCalendarProvider("x", "primary", "Europe/Madrid"), svc
 
 
@@ -158,8 +158,9 @@ def test_event_insert_uses_deterministic_id(monkeypatch):
 
 
 def test_event_patch_404_reinserts(monkeypatch):
+    own = g.event_id_for("mi-tarea")
     prov, svc = _cal(monkeypatch, {"patch": FakeHttpError(404)})
-    assert prov.upsert_event(_task(google_event_id="viejo")) == "viejo"
+    assert prov.upsert_event(_task(google_event_id=own)) == own
     assert [c[0] for c in svc.calls] == ["patch", "insert"]
 
 
@@ -177,16 +178,19 @@ def test_event_other_errors_propagate(monkeypatch):
 
 
 def test_delete_ignores_already_gone(monkeypatch):
+    own = g.event_id_for("mi-tarea")
     prov, _ = _cal(monkeypatch, {"delete": FakeHttpError(410)})
-    prov.delete_event("x")
+    prov.delete_event(own, "mi-tarea")
     prov2, _ = _cal(monkeypatch, {"delete": FakeHttpError(500)})
     with pytest.raises(FakeHttpError):
-        prov2.delete_event("x")
+        prov2.delete_event(own, "mi-tarea")
 
 
 def test_tasks_provider_patch_404_reinserts(monkeypatch):
-    svc = FakeService({"patch": FakeHttpError(404), "insert": {"id": "nuevo"}})
-    monkeypatch.setattr(g, "build_service", lambda *a: svc)
+    svc = FakeService(
+        {"get": {"notes": "x\n\n[cdm:mi-tarea]"}, "patch": FakeHttpError(404), "insert": {"id": "nuevo"}}
+    )
+    monkeypatch.setattr(g, "build_service", lambda *a, **k: svc)
     prov = g.GoogleTasksProvider("x")
     assert prov.upsert_task(_task(google_task_id="viejo", time=None)) == "nuevo"
 
@@ -195,7 +199,7 @@ def test_tasks_provider_patch_404_reinserts(monkeypatch):
 def test_task_to_google_task():
     body = g.task_to_google_task(_task(status="done", time=None, body="nota"))
     assert body["status"] == "completed" and body["due"] == "2026-12-05T00:00:00.000Z"
-    assert body["notes"] == "nota"
+    assert body["notes"] == "nota\n\n[cdm:mi-tarea]"
     assert "due" not in g.task_to_google_task(_task(due=None, time=None))
 
 

@@ -1,0 +1,57 @@
+# Override para activar el login y la sincronización con Google en Docker (ADR 0003).
+#
+# Requisitos (una sola vez):
+#   1. secrets/google_client_secret.json  -> cliente OAuth de tipo "Aplicación web" con las URI de
+#      redirección http://localhost:8080/api/auth/google/callback y
+#      http://127.0.0.1:8080/api/auth/google/callback (ver docs/integracion-google.md).
+#   2. secrets/session_secret             -> clave aleatoria (>= 32 caracteres). Si ya usaste el
+#      login en desarrollo, existe. Si no, desde la raíz del proyecto (PowerShell):
+#        backend\.venv\Scripts\python -c "import secrets,pathlib; pathlib.Path('secrets/session_secret').write_text(secrets.token_urlsafe(48))"
+#   3. En .env (compose lo lee para interpolar; NO se pasa entero al contenedor):
+#        INSTALL_GOOGLE=true
+#        CDM_AUTH_ALLOWED_EMAILS=["tu-correo@gmail.com"]
+#        CDM_GOOGLE_SYNC_EMAIL=tu-correo@gmail.com      # obligatorio si hay varios correos
+#        CDM_GOOGLE_ENABLED=true                        # sincronización Tasks/Calendar
+#
+# Arranque:
+#   docker compose -f docker-compose.yml -f docker-compose.google.yml up --build -d
+#
+# Qué cambia respecto a docker-compose.yml (nada más):
+#   - backend se une a la red `egress` (con salida a Internet). `private` sigue siendo interna y
+#     el frontend NO entra en `egress`.
+#   - google_client_secret y session_secret entran como Compose secrets (/run/secrets, solo
+#     lectura): no se monta ./secrets y la clave no viaja en variables de entorno.
+#   - El token de Google se guarda en el volumen `cdm-state` (/state), fuera del árbol del proyecto.
+#     Copia de seguridad / borrado:  docker volume ls | docker volume rm centro-de-mando_cdm-state
+# Linux: los secrets son bind mounts con los permisos del host; el uid 10001 debe poder leerlos
+# (p. ej. `sudo chown 10001 secrets/session_secret secrets/google_client_secret.json`).
+
+services:
+  backend:
+    environment:
+      CDM_AUTH_ENABLED: ${CDM_AUTH_ENABLED:-true}
+      # Vacío = nadie puede entrar (seguro por defecto).
+      CDM_AUTH_ALLOWED_EMAILS: ${CDM_AUTH_ALLOWED_EMAILS:-[]}
+      CDM_GOOGLE_SYNC_EMAIL: ${CDM_GOOGLE_SYNC_EMAIL:-}
+      CDM_GOOGLE_ENABLED: ${CDM_GOOGLE_ENABLED:-false}
+      # Vacío = se deduce del Host, solo si coincide con CDM_ALLOWED_ORIGINS.
+      CDM_PUBLIC_URL: ${CDM_PUBLIC_URL:-}
+      CDM_GOOGLE_CLIENT_SECRET_FILE: /run/secrets/google_client_secret
+      CDM_SESSION_SECRET_FILE: /run/secrets/session_secret
+      CDM_GOOGLE_TOKEN_FILE: /state/google_token.json
+    secrets: [google_client_secret, session_secret]
+    volumes:
+      - cdm-state:/state
+    networks: [private, egress]
+
+networks:
+  egress: {}
+
+volumes:
+  cdm-state: {}
+
+secrets:
+  google_client_secret:
+    file: ./secrets/google_client_secret.json
+  session_secret:
+    file: ./secrets/session_secret

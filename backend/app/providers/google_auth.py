@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -29,7 +30,24 @@ LOGIN_SCOPES = [
 
 
 class GoogleUnavailableError(RuntimeError):
-    pass
+    """Google no está listo. El mensaje llega a la API: nunca debe incluir rutas del servidor."""
+
+
+# Clave del JSON del token donde se anota el correo dueño (quien inició sesión y puede sincronizar).
+OWNER_KEY = "cdm_owner"
+
+
+@dataclass(frozen=True)
+class OwnerPolicy:
+    """Quién puede usar el token guardado. `enforce=False`: sin login configurado, no se comprueba."""
+
+    enforce: bool
+    email: str | None = None
+
+    def allows(self, owner: str | None) -> bool:
+        if not self.enforce:
+            return True
+        return bool(self.email) and (owner or "").lower() == self.email
 
 
 def libraries_installed() -> bool:
@@ -48,35 +66,60 @@ def _require_libraries() -> None:
         )
 
 
-def load_credentials(token_file: Path) -> Any:
-    """Carga y refresca el token guardado. Lanza error si no existe (ejecutar `google-auth`)."""
+def _read_owner(token_file: Path) -> str | None:
+    try:
+        owner = json.loads(token_file.read_text("utf-8")).get(OWNER_KEY)
+    except (OSError, ValueError, AttributeError):
+        return None
+    return owner.lower() if isinstance(owner, str) else None
+
+
+def _with_owner(token_json: str, owner: str | None) -> str:
+    if not owner:
+        return token_json
+    data = json.loads(token_json)
+    data[OWNER_KEY] = owner.lower()
+    return json.dumps(data)
+
+
+def load_credentials(token_file: Path, policy: OwnerPolicy | None = None) -> Any:
+    """Carga y refresca el token guardado. Lanza error si no existe (ejecutar `google-auth`).
+
+    Con `policy.enforce`, el token debe pertenecer a la cuenta de sincronización (U3).
+    """
+    if not token_file.is_file():
+        raise GoogleUnavailableError(
+            "No hay token de Google. Inicia sesión con Google o ejecuta: python -m app.cli google-auth"
+        )
+    owner = _read_owner(token_file)
+    if policy is not None and not policy.allows(owner):
+        raise GoogleUnavailableError(
+            "El token de Google no pertenece a la cuenta de sincronización. Vuelve a iniciar sesión "
+            "con esa cuenta (CDM_GOOGLE_SYNC_EMAIL)."
+        )
     _require_libraries()
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
 
-    if not token_file.is_file():
-        raise GoogleUnavailableError(
-            "No hay token de Google. Ejecuta: python -m app.cli google-auth"
-        )
     creds = Credentials.from_authorized_user_file(str(token_file), SCOPES)
     if creds.expired and creds.refresh_token:
         creds.refresh(Request())
-        _save_token(token_file, creds.to_json())
+        _save_token(token_file, _with_owner(creds.to_json(), owner))
     if not creds.valid:
         raise GoogleUnavailableError("Token de Google inválido. Repite: python -m app.cli google-auth")
     return creds
 
 
-def run_consent_flow(client_secret_file: Path, token_file: Path) -> None:
+def run_consent_flow(client_secret_file: Path, token_file: Path, owner: str | None = None) -> None:
     """Abre el navegador para autorizar. Solo en tu máquina (no dentro de Docker)."""
     _require_libraries()
     from google_auth_oauthlib.flow import InstalledAppFlow
 
     if not client_secret_file.is_file():
-        raise GoogleUnavailableError(f"No existe {client_secret_file}")
+        raise GoogleUnavailableError("No existe el archivo de credenciales de Google (client secret)")
     flow = InstalledAppFlow.from_client_secrets_file(str(client_secret_file), SCOPES)
     creds = flow.run_local_server(host="127.0.0.1", port=0, open_browser=True)
-    _save_token(token_file, creds.to_json())
+    _save_token(token_file, _with_owner(creds.to_json(), owner))
 
 
 def _save_token(token_file: Path, content: str) -> None:
@@ -84,10 +127,11 @@ def _save_token(token_file: Path, content: str) -> None:
     write_private_file(token_file, content)
 
 
-def build_service(api: str, version: str, token_file: Path) -> Any:
+def build_service(api: str, version: str, token_file: Path, policy: OwnerPolicy | None = None) -> Any:
+    credentials = load_credentials(token_file, policy)  # antes que nada: valida dueño y librerías
     from googleapiclient.discovery import build
 
-    return build(api, version, credentials=load_credentials(token_file), cache_discovery=False)
+    return build(api, version, credentials=credentials, cache_discovery=False)
 
 
 # ---------------------------------------------------------------- Login web (OAuth con redirección)
@@ -96,7 +140,7 @@ def _web_flow(client_secret_file: Path, redirect_uri: str, code_verifier: str | 
     from google_auth_oauthlib.flow import Flow
 
     if not client_secret_file.is_file():
-        raise GoogleUnavailableError(f"No existe {client_secret_file} (ver docs/integracion-google.md)")
+        raise GoogleUnavailableError("No existe el archivo de credenciales de Google (client secret)")
     # Google puede devolver los scopes en otro orden o con alias: no tratarlo como error.
     os.environ.setdefault("OAUTHLIB_RELAX_TOKEN_SCOPE", "1")
     return Flow.from_client_secrets_file(
@@ -146,12 +190,17 @@ def finish_login(
     return claims, creds.to_json()
 
 
-def store_token(token_file: Path, token_json: str) -> None:
+def store_token(token_file: Path, token_json: str, owner: str | None = None) -> None:
     data = json.loads(token_json)
+    if owner:
+        data[OWNER_KEY] = owner.lower()
     if not data.get("refresh_token") and token_file.is_file():
         # Google solo envía el refresh token la primera vez: conservamos el anterior.
         try:
-            data["refresh_token"] = json.loads(token_file.read_text("utf-8")).get("refresh_token")
-        except (OSError, ValueError):
+            previous = json.loads(token_file.read_text("utf-8"))
+            # Nunca se hereda el refresh token de otra cuenta.
+            if not owner or previous.get(OWNER_KEY) in (None, owner.lower()):
+                data["refresh_token"] = previous.get("refresh_token")
+        except (OSError, ValueError, AttributeError):
             pass
     _save_token(token_file, json.dumps(data))

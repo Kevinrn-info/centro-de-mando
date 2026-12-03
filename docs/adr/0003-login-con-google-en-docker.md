@@ -1,7 +1,10 @@
 # ADR 0003 — Login con Google en Docker y capa de autenticación
 
-- Estado: **propuesto** (borrador; requiere las decisiones U2, U3 y U4 del usuario)
+- Estado: **aceptado**
 - Fecha: 2026-12-03
+- Aprobación del usuario (2026-12-03): **U2** (red de salida solo para el backend), **U3**
+  (`CDM_GOOGLE_SYNC_EMAIL`) y **U4** (volumen `/state` + Compose secrets). Se implementa en la
+  oleada 3 (rama `oleada-3`).
 - Relacionado: ADR 0002 (login con Google), acta `docs/reuniones/2026-12-03-revision-final.md`
 
 ## Contexto
@@ -28,10 +31,12 @@ El ADR 0002 dejó el login con Google funcionando en desarrollo, pero en Docker 
 2. **Red de salida solo para el backend** *(U2)*: nueva red `egress` (no interna) a la que
    se une únicamente `backend`, y solo cuando se activa Google. `private` sigue siendo
    `internal: true` y el frontend no gana salida. No se publica ningún puerto nuevo.
+   *Implementado* como archivo adicional `docker-compose.google.yml` (opt-in): sin él, el backend
+   no tiene Internet y no se lee `secrets/`.
 3. **Estado con escritura en `/state`** *(U4)*: volumen con nombre `cdm-state` montado en
-   `/state` (la imagen crea `/state` con propietario 10001). Ahí van
-   `CDM_GOOGLE_TOKEN_FILE=/state/google_token.json` y, si no hay clave por secreto,
-   `CDM_SESSION_SECRET_FILE=/state/session_secret`. Escritura atómica con permisos 0600 (S10).
+   `/state` (la imagen crea `/state` con propietario 10001 y permisos 0700). Ahí va
+   `CDM_GOOGLE_TOKEN_FILE=/state/google_token.json`, con escritura atómica y permisos 0600 (S10).
+   *Implementado:* la clave de sesión no vive en `/state`; llega siempre por Compose secret (punto 4).
 4. **Compose secrets** *(U4)*: `google_client_secret.json` y la clave de sesión entran como
    `secrets:` de Compose (`/run/secrets/...`, solo lectura) en lugar de montar `./secrets`
    entero. Sin `env_file` general: solo variables explícitas en `environment:`
@@ -40,7 +45,10 @@ El ADR 0002 dejó el login con Google funcionando en desarrollo, pero en Docker 
 5. **Dueño del token de sincronización** *(U3)*: nueva opción `CDM_GOOGLE_SYNC_EMAIL`.
    - Si está definida, el token solo se guarda cuando inicia sesión ese correo.
    - Si no lo está y la allowlist tiene **un** correo, se usa ese.
-   - Si no lo está y hay **varios**, **no se guarda** el token y se avisa en el log y en `/api/auth/me`.
+   - Si no lo está y hay **varios**, **no se guarda** el token y se avisa en el log.
+     *(Implementado solo el aviso en el log; `/api/auth/me` no lo expone.)*
+   - Con el login configurado, un token sin dueño también se rechaza: los tokens anteriores
+     obligan a reautorizar una vez.
    - El correo dueño se guarda dentro del JSON del token y se comprueba en `load_credentials`.
 6. **Capa de servicios**: la orquestación del login (validar el correo, decidir si se guarda el
    token, construir la sesión) pasa a `services/auth.py`. `api/auth_routes.py` queda como
@@ -67,7 +75,11 @@ El ADR 0002 dejó el login con Google funcionando en desarrollo, pero en Docker 
   `CDM_GOOGLE_SYNC_EMAIL` o no habrá sincronización (fallo seguro).
 - Sin dependencias nuevas: solo se usa `requirements-google.txt`, ya existente.
 
-## Implementación (oleada 3, tras aprobar este ADR)
+## Implementación (oleada 3, en curso en la rama `oleada-3`)
+Además de lo anterior, backend valida el formato de los ids de Google guardados en el
+frontmatter antes de `patch`/`delete`, y las excepciones de Google no exponen rutas del servidor.
+Seguridad fija las imágenes base por digest y sube nginx a 1.28.
+
 | Parte | Responsable | Archivos |
 |---|---|---|
 | ~~`ARG INSTALL_GOOGLE`~~ (hecho en O2) | backend | `backend/Dockerfile`, `docker-compose.yml` |

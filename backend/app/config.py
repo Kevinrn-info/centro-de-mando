@@ -51,6 +51,10 @@ class Settings(BaseSettings):
     auth_enabled: bool = False
     # Correos autorizados a entrar. Vacío = nadie puede entrar (seguro por defecto).
     auth_allowed_emails: list[str] = []
+    # Cuenta cuyo token de Google se guarda y se usa para sincronizar Tasks/Calendar. Solo el login de
+    # ese correo guarda el token. Vacío = el único correo de auth_allowed_emails; con varios correos y
+    # sin definirlo, no se guarda ningún token (la sincronización queda desactivada).
+    google_sync_email: str | None = None
     # Clave para firmar la cookie de sesión. Si no se define, se genera y guarda en session_secret_file.
     session_secret: SecretStr | None = None
     session_secret_file: Path = PROJECT_ROOT / "secrets" / "session_secret"
@@ -62,6 +66,11 @@ class Settings(BaseSettings):
     @classmethod
     def _lower_emails(cls, value: list[str]) -> list[str]:
         return [e.strip().lower() for e in value if e.strip()]
+
+    @field_validator("google_sync_email", mode="after")
+    @classmethod
+    def _lower_sync_email(cls, value: str | None) -> str | None:
+        return value.strip().lower() or None if value else None
 
     @field_validator("session_secret", mode="after")
     @classmethod

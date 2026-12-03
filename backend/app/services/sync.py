@@ -76,11 +76,16 @@ def resolve_timezone(name: str | None) -> str | None:
 
 def build_google_providers(settings: Settings) -> tuple[TaskSyncProvider, CalendarSyncProvider]:
     from app.providers.google import GoogleCalendarProvider, GoogleTasksProvider
+    from app.services.auth import sync_owner_policy
 
+    policy = sync_owner_policy(settings)  # el token debe ser de la cuenta de sincronización
     return (
-        GoogleTasksProvider(settings.google_token_file, settings.google_tasklist_id),
+        GoogleTasksProvider(settings.google_token_file, settings.google_tasklist_id, policy),
         GoogleCalendarProvider(
-            settings.google_token_file, settings.google_calendar_id, resolve_timezone(settings.timezone)
+            settings.google_token_file,
+            settings.google_calendar_id,
+            resolve_timezone(settings.timezone),
+            policy,
         ),
     )
 
@@ -115,7 +120,7 @@ def _push_all(
                 if remote != task.google_event_id:
                     fields["google_event_id"] = remote
                 if task.google_task_id:  # antes era una tarea de Google Tasks: se retira
-                    tasks_provider.delete_task(task.google_task_id)
+                    tasks_provider.delete_task(task.google_task_id, task.id)
                     fields["google_task_id"] = None
                     result.removed += 1
             else:
@@ -124,7 +129,7 @@ def _push_all(
                 if remote != task.google_task_id:
                     fields["google_task_id"] = remote
                 if task.google_event_id:  # antes era un evento de Calendar: se retira
-                    calendar_provider.delete_event(task.google_event_id)
+                    calendar_provider.delete_event(task.google_event_id, task.id)
                     fields["google_event_id"] = None
                     result.removed += 1
             if fields:

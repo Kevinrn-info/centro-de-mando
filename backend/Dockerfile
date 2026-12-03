@@ -1,6 +1,8 @@
 # syntax=docker/dockerfile:1
 # Imagen mínima, usuario sin privilegios, sin herramientas de compilación en la imagen final.
-FROM python:3.12-slim AS base
+# Fijada por digest (python 3.12.16, consultado 2026-12-03 con `docker buildx imagetools inspect
+# python:3.12-slim`). Para actualizar: repetir ese comando, cambiar el digest y reconstruir.
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -19,6 +21,10 @@ RUN pip install --no-cache-dir -r requirements.txt \
        fi
 
 COPY app ./app
+
+# Estado con escritura (token de Google; ADR 0003). El volumen con nombre hereda este propietario
+# la primera vez que se monta. El resto del sistema de archivos es de solo lectura (compose).
+RUN mkdir /state && chown 10001:10001 /state && chmod 0700 /state
 
 USER 10001:10001
 EXPOSE 8000

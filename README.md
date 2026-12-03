@@ -37,9 +37,11 @@ copy .env.example .env
 docker compose up --build -d      # http://localhost:8080
 ```
 
-La imagen del backend no incluye las librerías de Google salvo que se pidan
-(`$env:INSTALL_GOOGLE='true'; docker compose build`). El contenedor no lee `.env` (solo
-compose, para sustituir `${...}`). Ver [Integración con Google](docs/integracion-google.md#con-docker).
+Por defecto el backend no tiene Internet ni librerías de Google. El login con Google en Docker
+es opcional:
+`docker compose -f docker-compose.yml -f docker-compose.google.yml up --build -d`
+(requisitos y pasos en [Integración con Google](docs/integracion-google.md#login-con-google-en-docker)).
+El contenedor no lee `.env`: compose solo lo usa para sustituir `${...}`.
 
 ## Reporte diario a las 7:00
 

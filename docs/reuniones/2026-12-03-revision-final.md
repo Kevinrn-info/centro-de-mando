@@ -1,6 +1,6 @@
 # Revisión final — 2026-12-03
 
-- Estado: **oleada 1 commiteada (03416d7, rama `revision-final`); oleada 2 en verificación** (ver §7 y §8)
+- Estado: **oleadas 1 y 2 commiteadas (03416d7, 92073ca) y fusionadas en `main` local (sin push); U2–U4 aprobados; oleada 3 hecha en la rama `oleada-3`, pendiente de verificación y commit** (ver §7–§9)
 - Moderador: arquitecto · Participantes: backend, frontend, seguridad, arquitecto
 - Base: 4 informes de revisión (fase 1). Verificaciones de partida: pytest 49 ok, ruff ok,
   `npm run build` ok, `npm audit`/`pip-audit` 0, `docker compose config -q` ok.
@@ -82,7 +82,7 @@ Zonas compartidas: dueño y revisor.
 | U7 | Instalar pre-commit + gitleaks | `pip install pre-commit` y `pre-commit install` |
 | U8 | Dependencia de test en el frontend para F1/S2 (vitest + jsdom) | **Resuelto:** e2e sin dependencias nuevas (Chrome headless + script Node) |
 
-Estado (2026-12-03): **U1 aprobado y hecho**, **U8 resuelto**; **U2–U7 pendientes**.
+Estado (2026-12-03): **U1 hecho**, **U2–U4 aprobados**, **U8 resuelto**; **U5–U7 pendientes**.
 
 ## 4. Aplazado / descartado
 
@@ -148,7 +148,7 @@ Estado (2026-12-03): **U1 aprobado y hecho**, **U8 resuelto**; **U2–U7 pendien
 | Conflicto 2 | Aprobado: `/assets/` con `expires 1y;`, sin `immutable` ni `add_header` en `location` |
 | Conflicto 3 | Cerrado por U8 |
 | Conflicto 4 | Backend solo revisa `registrar-reporte-diario.ps1` |
-| U2–U7 | **Pendientes.** El ADR 0003 (borrador, «propuesto») recoge U2–U4 y bloquea la oleada 3 |
+| U2–U4 | **Aprobados** (ADR 0003 aceptado). U5–U7 pendientes |
 
 ### Texto propuesto para `CLAUDE.md` (U6: no aplicado; lo aplica el usuario o lo autoriza)
 - En «Estructura», línea `scripts/`:
@@ -159,15 +159,43 @@ Estado (2026-12-03): **U1 aprobado y hecho**, **U8 resuelto**; **U2–U7 pendien
   el proyecto, recrear el venv (`python -m venv --clear backend/.venv` + `setup.ps1`).»
 - En «Reglas», añadir: «Login con Google opcional (`CDM_AUTH_ENABLED`); ver ADR 0002 y 0003.»
 
-## 8. Oleada 2 — hecho (pendiente de verificación y commit)
+## 8. Oleada 2 — hecho (commit 92073ca)
 
 | Agente | Resumen |
 |---|---|
 | BE | **A6:** `ARG INSTALL_GOOGLE=false` + `build.args`; `private` sigue `internal: true`. **PY:** imagen `python:3.12-slim`; arranque `uvicorn app.main:create_app --factory --timeout-graceful-shutdown 5` (3 en `dev.ps1`). **B5:** `CDM_TIMEZONE` (valor configurado → `TZ` → desfase local explícito; mal escrito → UTC con aviso). **B6/B7:** sync con lock (409 si está en curso), ids de evento deterministas, al pasar de evento a tarea (o al revés) se borra el remoto anterior; respuesta `{ok, tasks_pushed, events_pushed, removed, errors}` (`ok:false` = parcial, 200; 502 si todo falla; 409 sin autorizar), sin rutas en los errores; los borrados locales **no** se propagan (aplazado). **B8/B9:** SSE con corte al apagar; vigilante con backoff; `/api/health` → `{status, watcher_alive}` (sin `listeners`). **Bajas:** `allowed_hosts` por defecto sin `backend` (compose lo añade), ruff 0.17.6 en pre-commit y `requirements-dev.txt`, pins exactos de Google, `pids_limit` en frontend. Tests nuevos: `test_sync.py`, `test_watcher.py`, `test_cli.py` |
 | FE | **F7–F9/F11:** Modal accesible, lista y calendario con teclado, `.cal-add` táctil, contraste. **nginx:** `/assets/` con `expires 1y`, `location = /index.html` con `expires -1`, sin `add_header` en `location`. **Bajas FE:** hook `useToday` (cambio de día a medianoche), fechas, exportación de imagen (`ShareCard`, `exportImage`), `TopBar`, tipos |
 | SEG | Revisión de compose, nginx, `markdown.ts` y `Login.tsx`; `docs/seguridad.md` (en curso) |
-| ARQ | Documentado en `integracion-google.md` (`CDM_TIMEZONE`, contrato del sync, `INSTALL_GOOGLE`, borrados no propagados), `arquitectura.md` (arranque, `/api/health`, `allowed_hosts`, API), `README.md` (Docker); ADR 0003 actualizado (Decisión 1 ya implementada; sigue «propuesto», U2–U4 pendientes) |
+| ARQ | Documentado en `integracion-google.md` (`CDM_TIMEZONE`, contrato del sync, `INSTALL_GOOGLE`, borrados no propagados), `arquitectura.md` (arranque, `/api/health`, `allowed_hosts`, API), `README.md` (Docker); ADR 0003 actualizado con la Decisión 1 implementada (al cierre de O2 seguía «propuesto»; aceptado al aprobarse U2–U4, ver §9) |
 
-Pendiente para cerrar O2: criterio §5 (pytest + ruff, `npm run build`, `docker compose config -q`) y commit.
+Cerrada: commit 92073ca, fusionada en `main` local.
 Texto propuesto para `CLAUDE.md` (U6): la fila «Backend solo» de §7 pasa a
 `uvicorn app.main:create_app --factory --reload --host 127.0.0.1`.
+
+## 9. Oleada 3 — hecho, pendiente de verificación y commit (rama `oleada-3`)
+
+Decisiones del usuario: **U2, U3 y U4 aprobados** → ADR 0003 «aceptado».
+
+| Agente | Tarea | Archivos |
+|---|---|---|
+| BE | `services/auth.py` (orquestación del login); `CDM_GOOGLE_SYNC_EMAIL` (dueño del token, comprobado al cargarlo); validar el formato de los ids de Google antes de `patch`/`delete`; excepciones sin rutas del servidor | `api/auth_routes.py`, `providers/google_auth.py`, `providers/google.py`, `services/auth.py`, `config.py`, tests |
+| SEG | Red de salida solo para el backend; volumen `/state`; Compose secrets; imágenes base por digest; nginx 1.28 | `docker-compose.yml`, `backend/Dockerfile`, `frontend/Dockerfile`, `docs/seguridad.md` |
+| FE | Verificar el build tras los cambios de `frontend/Dockerfile` | — |
+| ARQ | ADR 0003 aceptado; esqueletos «Login con Google en Docker» y capas de `services/auth.py` con marcadores pendientes (ya completados) | `docs/adr/0003-*.md`, `docs/integracion-google.md`, `docs/arquitectura.md`, este acta |
+
+### Resultado por agente
+
+| Agente | Hecho |
+|---|---|
+| BE | `services/auth.py`: `google_problem`, `effective_sync_email`, `sync_owner_policy`, `begin_login`, `complete_login`, `LoginError(reason)`. `auth_routes.py` queda como capa HTTP. `CDM_GOOGLE_SYNC_EMAIL`: con un solo correo autorizado se usa ese; con varios y sin definir no se guarda el token y se avisa en el log; otro correo autorizado entra pero no cambia el token. El token guarda `cdm_owner` y `load_credentials` aplica `OwnerPolicy` (dueño distinto o sin dueño → 409 genérico). `store_token` ya no hereda el refresh token de otra cuenta. Propiedad de los elementos remotos: id determinista o `cdm_id` en eventos, marca `[cdm:<id>]` en Google Tasks; si no cuadra → `ForeignRemoteError` en `errors`. Excepciones sin rutas. `delete_task/delete_event(remote_id, task_id)` |
+| SEG | `docker-compose.google.yml` opcional: red `egress` solo para el backend, Compose secrets `google_client_secret` y `session_secret` (`/run/secrets`), volumen `cdm-state:/state` (0700, uid 10001), variables explícitas sin `env_file`. Imágenes por digest: `python:3.12-slim` 3.12.16, `node:22-alpine` 22.23.5, `nginx-unprivileged:1.28-alpine` 1.28.2 |
+| FE | Pendiente: verificar el build con la nueva `frontend/Dockerfile` |
+| ARQ | Marcadores completados. `integracion-google.md`: sección «Login con Google en Docker» (tabla, pasos, Linux, copia de seguridad del volumen real `centro-de-mando_cdm-state`, aviso de refresh token), dueño del token, migración (reautorizar una vez; Google Tasks sin marca). `arquitectura.md`: capas y funciones de `services/auth.py`. `README.md`: Docker opcional con el override. ADR 0003: notas de implementación (opt-in por override; `session_secret` por secret y no en `/state`; aviso solo en el log, no en `/api/auth/me`) |
+
+Sin probar: construcción de imágenes (daemon de Docker parado), nginx 1.28 con `nginx.conf`
+y el login con Google de extremo a extremo. Para cerrar O3: criterio §5 + `docker compose
+-f docker-compose.yml -f docker-compose.google.yml config -q` + build de imágenes, y commit.
+
+Pendientes del usuario: **U5** (`.claude/settings.json`), **U6** (`CLAUDE.md`, texto en §7–§8),
+**U7** (pre-commit + gitleaks) y, si quiere, borrar la carpeta
+`C:\Users\krobl\OneDrive\Desktop\centro-de-mando`. Pendiente también: `git push` de `main`.

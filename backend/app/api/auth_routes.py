@@ -13,7 +13,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.auth import OAUTH_COOKIE, OAUTH_COOKIE_MAX_AGE, SESSION_COOKIE, current_user, sign, unsign
 from app.config import Settings
-from app.providers import google_auth
+from app.services import auth as auth_service
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/auth")
@@ -43,16 +43,6 @@ def _back_to_login(request: Request, error: str) -> RedirectResponse:
     return resp
 
 
-def _google_problem(s: Settings) -> str | None:
-    if not google_auth.libraries_installed():
-        return "libraries"
-    if not s.google_client_secret_file.is_file():
-        return "client_secret"
-    if not s.auth_allowed_emails:
-        return "allowed_emails"
-    return None
-
-
 @router.get("/me")
 def me(request: Request) -> dict:
     s = _settings(request)
@@ -63,7 +53,7 @@ def me(request: Request) -> dict:
         "enabled": True,
         "authenticated": user is not None,
         "user": user.model_dump() if user else None,
-        "problem": _google_problem(s),
+        "problem": auth_service.google_problem(s),
     }
 
 
@@ -72,14 +62,12 @@ def google_login(request: Request) -> Response:
     s = _settings(request)
     if not s.auth_enabled:
         return _back_to_login(request, "disabled")
-    if problem := _google_problem(s):
+    if problem := auth_service.google_problem(s):
         return _back_to_login(request, problem)
 
     redirect_uri = _base_url(request) + CALLBACK_PATH
     try:
-        url, state, verifier = google_auth.start_login(
-            s.google_client_secret_file, s.google_token_file, redirect_uri
-        )
+        url, state, verifier = auth_service.begin_login(s, redirect_uri)
     except Exception:  # noqa: BLE001 - JSON de cliente inválido, etc.
         log.exception("No se pudo iniciar el login con Google")
         return _back_to_login(request, "client_secret")
@@ -120,30 +108,16 @@ async def google_callback(
 
     redirect_uri = _base_url(request) + CALLBACK_PATH
     try:
-        claims, token_json = await run_in_threadpool(
-            google_auth.finish_login, s.google_client_secret_file, redirect_uri, code, pending["cv"]
-        )
-    except Exception:  # noqa: BLE001 - red, código caducado, id_token inválido...
-        log.exception("Falló el canje del código de Google")
-        return _back_to_login(request, "exchange")
-
-    email = str(claims.get("email") or "").lower()
-    if not claims.get("email_verified") or email not in s.auth_allowed_emails:
-        log.warning("Login rechazado para %s", email or "(sin correo)")
-        return _back_to_login(request, "not_allowed")
-
-    # El mismo login deja autorizada la sincronización con Google Tasks / Calendar.
-    try:
-        google_auth.store_token(s.google_token_file, token_json)
-    except OSError:
-        log.exception("No se pudo guardar el token de Google")
+        user = await run_in_threadpool(auth_service.complete_login, s, redirect_uri, code, pending["cv"])
+    except auth_service.LoginError as exc:
+        return _back_to_login(request, exc.reason)
 
     max_age = s.session_max_age_days * 86400
     resp = RedirectResponse(f"{_base_url(request)}/", status.HTTP_303_SEE_OTHER)
     resp.delete_cookie(OAUTH_COOKIE, path="/api/auth")
     resp.set_cookie(
         SESSION_COOKIE,
-        sign({"email": email, "name": claims.get("name")}, request.app.state.session_key, max_age),
+        sign({"email": user.email, "name": user.name}, request.app.state.session_key, max_age),
         max_age=max_age,
         httponly=True,
         samesite="lax",
