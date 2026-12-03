@@ -1,4 +1,6 @@
-"""Endpoints REST + stream de eventos. Todo bajo /api."""
+"""Endpoints REST + stream de eventos. Todo bajo /api.
+
+`router` exige sesión cuando el login está activado (ver main.py); `public_router` no."""
 
 from __future__ import annotations
 
@@ -22,9 +24,10 @@ from app.models import (
 )
 from app.providers.google_auth import libraries_installed
 from app.services.reports import report_path, write_daily_report
-from app.storage import InvalidIdError, NotFoundError, Repository
+from app.storage import CorruptFileError, InvalidIdError, NotFoundError, Repository
 
 router = APIRouter(prefix="/api")
+public_router = APIRouter(prefix="/api")
 
 
 def _tasks(request: Request) -> Repository[Task]:
@@ -42,10 +45,13 @@ def _guard(fn, *args):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Id inválido") from None
     except NotFoundError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No encontrado") from None
+    except CorruptFileError as exc:
+        # Mensaje genérico del almacén: sin rutas ni contenido del archivo.
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
 
 
 # ---------------------------------------------------------------- Salud
-@router.get("/health")
+@public_router.get("/health")
 def health(request: Request) -> dict:
     return {"status": "ok", "listeners": request.app.state.broadcaster.subscriber_count}
 

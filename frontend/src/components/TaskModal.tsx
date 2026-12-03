@@ -20,6 +20,7 @@ export function TaskModal({ task, defaults, projects, onClose, notify }: Props) 
   const [tagsText, setTagsText] = useState(form.tags.join(', '));
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
 
   const set = <K extends keyof TaskInput>(key: K, value: TaskInput[K]) => setForm((f) => ({ ...f, [key]: value }));
@@ -49,9 +50,16 @@ export function TaskModal({ task, defaults, projects, onClose, notify }: Props) 
 
   const remove = async () => {
     if (!task || !window.confirm(`¿Eliminar "${task.title}"? Se moverá a data/.trash/`)) return;
-    await api.deleteTask(task.id);
-    notify('Tarea eliminada');
-    onClose();
+    setDeleting(true);
+    try {
+      await api.deleteTask(task.id);
+      notify('Tarea eliminada');
+      onClose();
+    } catch (err) {
+      notify(`Error: ${(err as Error).message}`);
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const exportImage = async (mode: 'save' | 'share') => {
@@ -140,7 +148,7 @@ export function TaskModal({ task, defaults, projects, onClose, notify }: Props) 
               Cancelar
             </button>
             {task && (
-              <button className="btn btn-danger" type="button" style={{ marginLeft: 'auto' }} onClick={remove}>
+              <button className="btn btn-danger" type="button" style={{ marginLeft: 'auto' }} onClick={remove} disabled={deleting || saving}>
                 Eliminar
               </button>
             )}

@@ -23,6 +23,14 @@ services:
       CDM_ALLOWED_ORIGINS: '["http://localhost:8080","http://127.0.0.1:8080"]'
       CDM_ALLOWED_HOSTS: '["localhost","127.0.0.1","backend"]'
       TZ: ${TZ:-UTC}
+      # Login con Google (requiere ./secrets montado, Internet y las librerías de Google en la imagen):
+      # CDM_AUTH_ENABLED: "true"
+      # CDM_AUTH_ALLOWED_EMAILS: '["tu-correo@gmail.com"]'
+      # CDM_GOOGLE_CLIENT_SECRET_FILE: /secrets/google_client_secret.json
+      # CDM_GOOGLE_TOKEN_FILE: /secrets/google_token.json
+      # /secrets es de solo lectura: la clave va en .env (>= 32 caracteres), NUNCA escrita aquí
+      # (este archivo está en git). Compose la toma de .env y falla si no existe:
+      # CDM_SESSION_SECRET: ${CDM_SESSION_SECRET:?define CDM_SESSION_SECRET en .env}
     volumes:
       - ./data:/data
       # Al activar Google: descomenta y quita `internal: true` de la red `private`.

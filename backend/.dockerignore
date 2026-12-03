@@ -4,5 +4,12 @@ __pycache__
 .pytest_cache
 .ruff_cache
 tests
-.env
 *.md
+
+# Secretos: nunca en el contexto de build (ver docs/seguridad.md)
+.env
+.env.*
+secrets
+*token*.json
+*client_secret*.json
+session_secret*

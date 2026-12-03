@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from app.models import Task
+from app.storage import atomic_write_text
 
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 MESES = [
@@ -108,5 +109,5 @@ def report_path(reports_dir: Path, day: date) -> Path:
 def write_daily_report(tasks: list[Task], reports_dir: Path, day: date) -> Path:
     reports_dir.mkdir(parents=True, exist_ok=True)
     path = report_path(reports_dir, day)
-    path.write_text(build_daily_report(tasks, day), encoding="utf-8", newline="\n")
+    atomic_write_text(path, build_daily_report(tasks, day))
     return path

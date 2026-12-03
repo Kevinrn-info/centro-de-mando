@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { AuthUser } from '../api';
 import { longDate, todayISO } from '../lib/dates';
 
 interface Props {
@@ -8,9 +9,11 @@ interface Props {
   live: boolean;
   onNewTask: () => void;
   onReport: () => void;
+  user: AuthUser | null;
+  onLogout?: () => void;
 }
 
-export function TopBar({ projects, project, onProject, live, onNewTask, onReport }: Props) {
+export function TopBar({ projects, project, onProject, live, onNewTask, onReport, user, onLogout }: Props) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 30_000);
@@ -49,6 +52,19 @@ export function TopBar({ projects, project, onProject, live, onNewTask, onReport
       <button className="btn btn-primary" onClick={onNewTask}>
         + Nueva tarea
       </button>
+      {user && (
+        <div className="user-chip" title={user.email}>
+          <span className="user-avatar" aria-hidden>
+            {(user.name || user.email).charAt(0).toUpperCase()}
+          </span>
+          <span className="user-name">{user.name || user.email}</span>
+          {onLogout && (
+            <button className="btn btn-ghost btn-icon" onClick={onLogout} title="Cerrar sesión" aria-label="Cerrar sesión">
+              ⏻
+            </button>
+          )}
+        </div>
+      )}
     </header>
   );
 }

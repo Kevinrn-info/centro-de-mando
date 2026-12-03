@@ -14,17 +14,23 @@ function Write-Log($msg) { "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $msg" | Ou
 try {
     Push-Location (Join-Path $Root 'backend')
     $out = & .\.venv\Scripts\python.exe -m app.cli daily-report 2>&1
-    Write-Log "OK $out"
+    $code = $LASTEXITCODE
     Pop-Location
+    if ($code -ne 0) { throw "daily-report terminó con código $code`: $out" }
+    Write-Log "OK $out"
 
     if ($ConClaude) {
         if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { throw "No se encontró 'claude' en el PATH" }
         Push-Location $Root
-        # Permisos acotados: solo leer y editar archivos del proyecto.
+        # Permisos acotados (sin supervisión): leer el proyecto y escribir SOLO en data/reports/.
+        # Sin Bash: un .md malicioso en data/ no puede hacer que Claude edite scripts ni ejecute nada.
         $res = & claude -p "Ejecuta la skill reporte-diario para hoy y completa la sección de análisis." `
-            --allowedTools "Read,Write,Edit,Glob,Grep" 2>&1
-        Write-Log "Claude: $($res | Select-Object -Last 3)"
+            --allowedTools "Read,Glob,Grep,Edit(data/reports/**),Write(data/reports/**)" `
+            --disallowedTools "Bash" 2>&1
+        $code = $LASTEXITCODE
         Pop-Location
+        if ($code -ne 0) { throw "claude terminó con código $code`: $($res | Select-Object -Last 3)" }
+        Write-Log "Claude: $($res | Select-Object -Last 3)"
     }
 } catch {
     Write-Log "ERROR $_"

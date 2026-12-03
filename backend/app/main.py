@@ -1,4 +1,7 @@
-"""Punto de entrada de la API.  Desarrollo:  uvicorn app.main:app --reload --host 127.0.0.1"""
+"""Punto de entrada de la API (factoría; no se crea nada al importar este módulo).
+
+Desarrollo:  uvicorn app.main:create_app --factory --reload --host 127.0.0.1
+"""
 
 from __future__ import annotations
 
@@ -6,11 +9,15 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from app.api.routes import router
+from app.api import auth_routes
+from app.api.routes import public_router, router
+from app.auth import require_user, session_key
 from app.config import Settings, get_settings
 from app.models import Note, Task
 from app.security import SecurityMiddleware
@@ -41,14 +48,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="Centro de Mando",
         version="0.1.0",
         lifespan=lifespan,
-        docs_url="/api/docs",
+        # Con login activado no se publica el esquema de la API a quien no ha iniciado sesión.
+        docs_url=None if settings.auth_enabled else "/api/docs",
         redoc_url=None,
-        openapi_url="/api/openapi.json",
+        openapi_url=None if settings.auth_enabled else "/api/openapi.json",
     )
+    @app.exception_handler(RequestValidationError)
+    async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
+        # `detail` en texto (contrato de errores): campo y motivo, sin devolver el valor enviado.
+        parts = []
+        for err in exc.errors():
+            loc = ".".join(str(x) for x in err.get("loc", ()) if x not in ("body", "query", "path"))
+            parts.append(f"{loc}: {err.get('msg', 'no válido')}" if loc else str(err.get("msg", "no válido")))
+        return JSONResponse({"detail": "Datos no válidos. " + "; ".join(parts)}, status_code=422)
+
     app.state.settings = settings
     app.state.broadcaster = ChangeBroadcaster()
     app.state.tasks = Repository(MarkdownStore(data_dir / "tasks"), Task)
     app.state.notes = Repository(MarkdownStore(data_dir / "notes"), Note)
+    # Solo se crea/lee la clave de sesión si el login está activado.
+    app.state.session_key = session_key(settings) if settings.auth_enabled else b""
 
     # El orden importa: el último añadido es el más externo.
     app.add_middleware(
@@ -58,10 +77,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["Content-Type"],
     )
     app.add_middleware(SecurityMiddleware, allowed_origins=settings.allowed_origins)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts + ["testserver"])
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
 
-    app.include_router(router)
+    app.include_router(public_router)
+    app.include_router(auth_routes.router)
+    app.include_router(router, dependencies=[Depends(require_user)])
     return app
-
-
-app = create_app()

@@ -31,9 +31,10 @@ export function NotesPanel({ notes, project, notify }: Props) {
   }, [selected, visible]);
 
   // Si el archivo cambia fuera de la app y no hay cambios locales, refleja la versión del disco.
+  // (No depende de `dirty`: al guardar, `selected` aún es la versión vieja y pisaría el borrador.)
   useEffect(() => {
     if (selected && !dirty) setDraft({ title: selected.title, body: selected.body });
-  }, [selected, dirty]);
+  }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const select = (id: string) => {
     if (dirty && !window.confirm('Hay cambios sin guardar. ¿Descartarlos?')) return;
@@ -49,7 +50,8 @@ export function NotesPanel({ notes, project, notify }: Props) {
   const save = async () => {
     if (!selected || !draft.title.trim()) return;
     try {
-      await api.updateNote(selected.id, { title: draft.title.trim(), body: draft.body });
+      const saved = await api.updateNote(selected.id, { title: draft.title.trim(), body: draft.body });
+      setDraft({ title: saved.title, body: saved.body });
       setDirty(false);
       notify('Nota guardada');
     } catch (err) {
@@ -58,20 +60,37 @@ export function NotesPanel({ notes, project, notify }: Props) {
   };
 
   const create = async () => {
-    const note = await api.createNote({ title: 'Nueva nota', project: project || undefined, body: '' });
-    setDirty(false);
-    setSelectedId(note.id);
-    setPreview(false);
+    if (dirty && !window.confirm('Hay cambios sin guardar. ¿Descartarlos?')) return;
+    try {
+      const note = await api.createNote({ title: 'Nueva nota', project: project || undefined, body: '' });
+      setDirty(false);
+      setDraft({ title: note.title, body: note.body });
+      setSelectedId(note.id);
+      setPreview(false);
+    } catch (err) {
+      notify(`Error: ${(err as Error).message}`);
+    }
   };
 
   const remove = async () => {
     if (!selected || !window.confirm(`¿Eliminar "${selected.title}"? Se moverá a data/.trash/`)) return;
-    await api.deleteNote(selected.id);
-    setSelectedId(null);
-    setDirty(false);
+    try {
+      await api.deleteNote(selected.id);
+      setSelectedId(null);
+      setDirty(false);
+    } catch (err) {
+      notify(`Error: ${(err as Error).message}`);
+    }
   };
 
-  const togglePin = async () => selected && api.updateNote(selected.id, { pinned: !selected.pinned });
+  const togglePin = async () => {
+    if (!selected) return;
+    try {
+      await api.updateNote(selected.id, { pinned: !selected.pinned });
+    } catch (err) {
+      notify(`Error: ${(err as Error).message}`);
+    }
+  };
 
   return (
     <Window

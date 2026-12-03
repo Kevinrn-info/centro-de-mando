@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 Status = Literal["todo", "doing", "done"]
 Priority = Literal["low", "medium", "high"]
@@ -59,8 +59,33 @@ def _norm_tags(v: Any) -> Any:
     return v
 
 
+def _norm_tags_lenient(v: Any) -> Any:
+    """Lectura de archivos: acepta lista o texto separado por comas y convierte números a texto."""
+    v = _norm_tags(v)
+    if isinstance(v, list):
+        return [str(t).strip() for t in v if t is not None and str(t).strip()]
+    return v
+
+
+def _to_text(v: Any) -> Any:
+    return str(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
+
+
 class _Strict(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="ignore")
+
+
+class _NoNulls(_Strict):
+    """Modelos de PATCH: un campo que no admite vacío no puede enviarse como null (422, no 500)."""
+
+    _not_nullable: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def _reject_nulls(self):
+        for name in self._not_nullable:
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"«{name}» no puede ser nulo")
+        return self
 
 
 # ---------------------------------------------------------------- Tareas
@@ -81,7 +106,9 @@ class TaskCreate(_Strict):
     _g = field_validator("tags", mode="before")(_norm_tags)
 
 
-class TaskUpdate(_Strict):
+class TaskUpdate(_NoNulls):
+    _not_nullable = ("title", "status", "priority")
+
     title: str | None = Field(default=None, min_length=1, max_length=200)
     status: Status | None = None
     priority: Priority | None = None
@@ -97,12 +124,33 @@ class TaskUpdate(_Strict):
     _t = field_validator("time", mode="before")(_norm_time)
 
 
-class Task(TaskCreate):
+class Task(_Strict):
+    """Tarea tal como se LEE de un archivo (y se devuelve por la API).
+
+    Sin límites de longitud/rango: los de `TaskCreate`/`TaskUpdate` protegen la entrada de la API,
+    pero un archivo escrito a mano que los supere no debe desaparecer de la lista.
+    """
+
     id: str
+    title: str
+    status: Status = "todo"
+    priority: Priority = "medium"
+    project: str | None = None
+    due: date | None = None
+    time: str | None = None
+    duration: int | None = None
+    tags: list[str] = Field(default_factory=list)
+    body: str = ""
     created: datetime | None = None
     updated: datetime | None = None
     google_task_id: str | None = None
     google_event_id: str | None = None
+
+    _s = field_validator("status", mode="before")(_norm_status)
+    _p = field_validator("priority", mode="before")(_norm_priority)
+    _t = field_validator("time", mode="before")(_norm_time)
+    _g = field_validator("tags", mode="before")(_norm_tags_lenient)
+    _x = field_validator("project", "title", mode="before")(_to_text)
 
 
 # ---------------------------------------------------------------- Notas
@@ -116,7 +164,9 @@ class NoteCreate(_Strict):
     _g = field_validator("tags", mode="before")(_norm_tags)
 
 
-class NoteUpdate(_Strict):
+class NoteUpdate(_NoNulls):
+    _not_nullable = ("title",)
+
     title: str | None = Field(default=None, min_length=1, max_length=200)
     project: str | None = Field(default=None, max_length=80)
     tags: list[str] | None = Field(default=None, max_length=20)
@@ -124,10 +174,20 @@ class NoteUpdate(_Strict):
     body: str | None = Field(default=None, max_length=200_000)
 
 
-class Note(NoteCreate):
+class Note(_Strict):
+    """Nota tal como se LEE de un archivo (sin los límites de entrada de `NoteCreate`)."""
+
     id: str
+    title: str
+    project: str | None = None
+    tags: list[str] = Field(default_factory=list)
+    pinned: bool = False
+    body: str = ""
     created: datetime | None = None
     updated: datetime | None = None
+
+    _g = field_validator("tags", mode="before")(_norm_tags_lenient)
+    _x = field_validator("project", "title", mode="before")(_to_text)
 
 
 # ---------------------------------------------------------------- Otros

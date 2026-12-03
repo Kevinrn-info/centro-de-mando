@@ -8,7 +8,8 @@ type Filter = 'open' | 'doing' | 'done' | 'all';
 interface Props {
   tasks: Task[];
   onOpen: (task: Task) => void;
-  onQuickAdd: (title: string) => Promise<void>;
+  /** Devuelve true si se creó; si falla, el texto escrito se conserva. */
+  onQuickAdd: (title: string) => Promise<boolean>;
   onSetStatus: (task: Task, status: Status) => void;
 }
 
@@ -43,8 +44,7 @@ export function TaskList({ tasks, onOpen, onQuickAdd, onSetStatus }: Props) {
     if (!title.trim()) return;
     setBusy(true);
     try {
-      await onQuickAdd(title.trim());
-      setTitle('');
+      if (await onQuickAdd(title.trim())) setTitle('');
     } finally {
       setBusy(false);
     }

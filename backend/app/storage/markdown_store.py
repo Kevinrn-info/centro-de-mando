@@ -13,8 +13,10 @@ Cada elemento es un archivo `<id>.md`:
 Decisiones de seguridad:
 - Los ids se validan con una expresión estricta y la ruta resuelta debe quedar dentro
   de la carpeta (sin path traversal).
-- YAML se lee siempre con `safe_load`.
-- Las escrituras son atómicas (archivo temporal + os.replace).
+- YAML se lee solo con un loader derivado de `SafeLoader` que además rechaza alias
+  (sin «billion laughs»), y los archivos de más de 1 MB se rechazan.
+- Las escrituras son atómicas (archivo temporal + os.replace) y los archivos nuevos se crean
+  de forma exclusiva (O_EXCL).
 - Borrar mueve el archivo a `data/.trash/` en vez de eliminarlo.
 """
 
@@ -24,6 +26,7 @@ import logging
 import os
 import re
 import threading
+import time
 import unicodedata
 from datetime import datetime
 from pathlib import Path
@@ -36,6 +39,12 @@ log = logging.getLogger(__name__)
 
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,119}$")
 _FRONTMATTER_RE = re.compile(r"^---\s*\r?\n(.*?)\r?\n---\s*(?:\r?\n|$)", re.DOTALL)
+# Un archivo de datos legítimo es pequeño (cuerpo máx. 200 000 caracteres); más es sospechoso.
+MAX_FILE_BYTES = 1_048_576
+# Nombres de dispositivo reservados en Windows (`con.md`, `nul.md`... no se comportan como archivos).
+_RESERVED_NAMES = {"con", "prn", "aux", "nul"} | {f"com{i}" for i in range(1, 10)} | {
+    f"lpt{i}" for i in range(1, 10)
+}
 
 
 class NotFoundError(KeyError):
@@ -46,6 +55,29 @@ class InvalidIdError(ValueError):
     pass
 
 
+class CorruptFileError(ValueError):
+    """El archivo existe pero no se puede interpretar (YAML roto, datos inválidos, demasiado grande).
+
+    El mensaje es genérico a propósito: no debe filtrar rutas ni contenido del archivo.
+    """
+
+
+class _NoAliasLoader(yaml.SafeLoader):
+    """SafeLoader que rechaza anclas/alias: evita la expansión exponencial («billion laughs»)."""
+
+    def compose_node(self, parent, index):
+        if self.check_event(yaml.events.AliasEvent):
+            raise yaml.YAMLError("Los alias YAML no están permitidos")
+        return super().compose_node(parent, index)
+
+
+class _NoAliasDumper(yaml.SafeDumper):
+    """Nunca emite anclas (p. ej. `created` y `updated` comparten el mismo objeto datetime)."""
+
+    def ignore_aliases(self, data):
+        return True
+
+
 def slugify(text: str, max_len: int = 60) -> str:
     norm = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
     slug = re.sub(r"[^a-z0-9]+", "-", norm.lower()).strip("-")
@@ -53,10 +85,12 @@ def slugify(text: str, max_len: int = 60) -> str:
 
 
 def parse_markdown(text: str) -> tuple[dict[str, Any], str]:
+    text = text.lstrip("﻿")  # BOM, si el texto llega sin pasar por utf-8-sig
     match = _FRONTMATTER_RE.match(text)
     if not match:
         return {}, text.strip()
-    meta = yaml.safe_load(match.group(1)) or {}
+    # Equivale a safe_load (solo tipos básicos) pero sin alias.
+    meta = yaml.load(match.group(1), Loader=_NoAliasLoader) or {}  # noqa: S506
     if not isinstance(meta, dict):
         raise ValueError("El frontmatter debe ser un mapa YAML")
     return meta, text[match.end():].strip()
@@ -64,9 +98,28 @@ def parse_markdown(text: str) -> tuple[dict[str, Any], str]:
 
 def dump_markdown(meta: dict[str, Any], body: str) -> str:
     clean = {k: v for k, v in meta.items() if v is not None and v != [] and v != ""}
-    front = yaml.safe_dump(clean, allow_unicode=True, sort_keys=False, default_flow_style=None)
+    front = yaml.dump(
+        clean, Dumper=_NoAliasDumper, allow_unicode=True, sort_keys=False, default_flow_style=None
+    )
     body = body.strip()
     return f"---\n{front}---\n\n{body}\n" if body else f"---\n{front}---\n"
+
+
+def atomic_write_text(path: Path, text: str) -> None:
+    """Escribe en un temporal del mismo directorio y lo mueve con os.replace (sin dejar restos)."""
+    tmp = path.with_name(f".{path.name}.tmp")
+    try:
+        tmp.write_text(text, encoding="utf-8", newline="\n")
+        for attempt in range(4):
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:  # Windows: antivirus/OneDrive sujetan el archivo un instante
+                if attempt == 3:
+                    raise
+                time.sleep(0.05 * (attempt + 1))
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 class MarkdownStore:
@@ -99,23 +152,45 @@ class MarkdownStore:
         path = self.path_for(item_id)
         if not path.is_file():
             raise NotFoundError(item_id)
-        return parse_markdown(path.read_text(encoding="utf-8"))
+        if path.stat().st_size > MAX_FILE_BYTES:
+            log.warning("Archivo demasiado grande: %s", path.name)
+            raise CorruptFileError("El archivo es demasiado grande")
+        try:
+            # utf-8-sig: tolera el BOM que añaden Notepad y otros editores de Windows.
+            return parse_markdown(path.read_text(encoding="utf-8-sig"))
+        except (yaml.YAMLError, ValueError) as exc:  # incluye UnicodeDecodeError
+            log.warning("Archivo ilegible %s: %s", path.name, exc)
+            raise CorruptFileError("El archivo está dañado o no es válido") from None
 
     def write(self, item_id: str, meta: dict[str, Any], body: str) -> None:
-        path = self.path_for(item_id)
-        tmp = path.with_name(f".{path.name}.tmp")
-        tmp.write_text(dump_markdown(meta, body), encoding="utf-8", newline="\n")
-        os.replace(tmp, path)
+        atomic_write_text(self.path_for(item_id), dump_markdown(meta, body))
 
-    def allocate_id(self, title: str) -> str:
-        """Reserva un id único creando el archivo vacío (llamar con el lock tomado)."""
+    def create_new(self, title: str, meta: dict[str, Any], body: str) -> str:
+        """Crea un archivo nuevo con un id único y ya con su contenido, de forma exclusiva (O_EXCL).
+
+        Nunca hay un archivo vacío visible y un id ocupado no se pisa, ni siquiera si otro
+        proceso crea el mismo nombre a la vez.
+        """
         base = slugify(title)
+        if base in _RESERVED_NAMES:
+            base = f"{base}-item"
+        data = dump_markdown(meta, body).encode("utf-8")
         candidate, n = base, 2
-        while self.path_for(candidate).exists():
-            candidate = f"{base}-{n}"
-            n += 1
-        self.path_for(candidate).touch()
-        return candidate
+        while True:
+            path = self.path_for(candidate)
+            try:
+                fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+            except FileExistsError:
+                candidate = f"{base}-{n}"
+                n += 1
+                continue
+            try:
+                with os.fdopen(fd, "wb") as fh:
+                    fh.write(data)
+            except BaseException:
+                path.unlink(missing_ok=True)
+                raise
+            return candidate
 
     def delete(self, item_id: str) -> None:
         path = self.path_for(item_id)
@@ -147,7 +222,11 @@ class Repository(Generic[M]):
     def _to_model(self, item_id: str, meta: dict[str, Any], body: str) -> M:
         meta = dict(meta)
         meta.setdefault("title", item_id.replace("-", " ").capitalize())
-        return self.model.model_validate({**meta, "id": item_id, "body": body})
+        try:
+            return self.model.model_validate({**meta, "id": item_id, "body": body})
+        except ValidationError as exc:
+            log.warning("Datos inválidos en %s.md: %s", item_id, exc)
+            raise CorruptFileError("El archivo está dañado o no es válido") from None
 
     def list(self) -> list[M]:
         items: list[M] = []
@@ -155,9 +234,7 @@ class Repository(Generic[M]):
             try:
                 meta, body = self.store.read(item_id)
                 items.append(self._to_model(item_id, meta, body))
-            except (ValidationError, ValueError, yaml.YAMLError) as exc:
-                log.warning("Archivo inválido %s.md: %s", item_id, exc)
-            except NotFoundError:
+            except (CorruptFileError, NotFoundError):  # los dañados ya se registraron al leerse
                 continue
         return items
 
@@ -171,8 +248,7 @@ class Repository(Generic[M]):
         now = _now()
         meta = {**payload, "created": now, "updated": now}
         with self.store.lock:
-            item_id = self.store.allocate_id(payload["title"])
-            self.store.write(item_id, meta, body)
+            item_id = self.store.create_new(payload["title"], meta, body)
         return self.get(item_id)
 
     def update(self, item_id: str, patch: BaseModel) -> M:

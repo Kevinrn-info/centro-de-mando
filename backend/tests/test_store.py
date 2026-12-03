@@ -60,3 +60,97 @@ def test_invalid_file_is_skipped_not_fatal(repo, tmp_path):
 def test_yaml_is_loaded_safely():
     with pytest.raises(Exception):  # noqa: B017
         parse_markdown("---\nx: !!python/object/apply:os.system ['echo hack']\n---\n")
+
+
+# ---------------------------------------------------------------- Oleada 1 (B1, B3, B4, S9, B10/B11)
+def _write(tmp_path, name, text, **kw):
+    path = tmp_path / "tasks" / name
+    if isinstance(text, bytes):
+        path.write_bytes(text)
+    else:
+        path.write_text(text, encoding="utf-8", **kw)
+    return path
+
+
+def test_bom_file_keeps_frontmatter(repo, tmp_path):
+    _write(tmp_path, "bom.md", b"\xef\xbb\xbf---\ntitle: Hola\nstatus: done\n---\ncuerpo\n")
+    t = repo.get("bom")
+    assert (t.title, t.status, t.body) == ("Hola", "done", "cuerpo")
+
+
+def test_read_model_does_not_hide_files_over_input_limits(repo, tmp_path):
+    _write(
+        tmp_path,
+        "limites.md",
+        "---\ntitle: Larga\nduration: 3\nproject: 2026\ntags: [1, dos]\n---\n" + "x" * 60_000,
+    )
+    [t] = repo.list()
+    assert (t.duration, t.project, t.tags, len(t.body)) == (3, "2026", ["1", "dos"], 60_000)
+
+
+def test_unknown_frontmatter_keys_survive_rewrite(repo, tmp_path):
+    _write(tmp_path, "mia.md", "---\ntitle: A\nmi_clave: valor\n---\n")
+    repo.update("mia", TaskUpdate(status="done"))
+    assert "mi_clave: valor" in (tmp_path / "tasks" / "mia.md").read_text("utf-8")
+
+
+def test_corrupt_file_raises_generic_error_without_leaking(repo, tmp_path):
+    from app.storage import CorruptFileError
+
+    _write(tmp_path, "rota.md", "---\ntitle: [oops\n---\n")
+    with pytest.raises(CorruptFileError) as exc:
+        repo.get("rota")
+    assert "oops" not in str(exc.value) and str(tmp_path) not in str(exc.value)
+    with pytest.raises(CorruptFileError):
+        repo.update("rota", TaskUpdate(status="done"))
+    repo.delete("rota")  # un archivo dañado se puede borrar (va a la papelera)
+
+
+def test_oversized_file_is_rejected(repo, tmp_path):
+    from app.storage import CorruptFileError
+    from app.storage.markdown_store import MAX_FILE_BYTES
+
+    _write(tmp_path, "enorme.md", "---\ntitle: X\n---\n" + "a" * (MAX_FILE_BYTES + 1))
+    with pytest.raises(CorruptFileError):
+        repo.get("enorme")
+    assert repo.list() == []
+
+
+def test_yaml_aliases_rejected_billion_laughs():
+    bomb = (
+        "---\na: &a [x, x, x, x, x, x, x, x, x]\nb: &b [*a, *a, *a, *a, *a, *a, *a, *a, *a]\n"
+        "c: &c [*b, *b, *b, *b, *b, *b, *b, *b, *b]\nd: [*c, *c, *c, *c, *c, *c, *c, *c, *c]\n---\n"
+    )
+    with pytest.raises(Exception, match="alias"):
+        parse_markdown(bomb)
+
+
+def test_written_files_have_no_yaml_anchors(repo, tmp_path):
+    repo.create(TaskCreate(title="Sin anclas"))  # created y updated comparten el mismo datetime
+    raw = (tmp_path / "tasks" / "sin-anclas.md").read_text("utf-8")
+    assert "&id" not in raw and "*id" not in raw
+    assert repo.get("sin-anclas").created is not None
+
+
+def test_create_is_exclusive_and_leaves_no_temp_files(repo, tmp_path):
+    ids = [repo.create(TaskCreate(title="Dup")).id for _ in range(3)]
+    assert ids == ["dup", "dup-2", "dup-3"]
+    assert not list((tmp_path / "tasks").glob(".*.tmp"))
+    assert all((tmp_path / "tasks" / f"{i}.md").stat().st_size > 0 for i in ids)
+
+
+def test_atomic_write_cleans_tmp_on_failure(tmp_path, monkeypatch):
+    from app.storage import atomic_write_text
+    from app.storage import markdown_store as ms
+
+    def boom(*_a, **_k):
+        raise OSError("fallo simulado")
+
+    monkeypatch.setattr(ms.os, "replace", boom)
+    with pytest.raises(OSError):
+        atomic_write_text(tmp_path / "x.md", "hola")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_reserved_windows_names_get_suffix(repo):
+    assert repo.create(TaskCreate(title="Con")).id == "con-item"

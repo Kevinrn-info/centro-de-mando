@@ -32,6 +32,8 @@ secrets/    credenciales (ignorado por git; lectura denegada a Claude)
 - `arquitecto` — diseña, escribe ADRs, reparte trabajo. Úsalo antes de cambios grandes.
 - `backend` — Python/FastAPI, almacenamiento, integraciones, Docker backend.
 - `frontend` — React/TS, UI, exportación de imágenes, tema visual.
+- `seguridad` — audita (código, login/OAuth, Docker, nginx, dependencias) y repara fallos con tests.
+  Úsalo tras cambios de auth/sesiones/CORS/rutas de archivos y antes de exponer la app.
 
 ## Skills (`.claude/skills/`)
 Propias: `administrador-tareas`, `gerente-proyectos`, `reporte-diario`.

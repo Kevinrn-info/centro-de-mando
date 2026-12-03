@@ -1,4 +1,11 @@
 node_modules
 dist
-.env
 *.log
+
+# Secretos: nunca en el contexto de build (ver docs/seguridad.md)
+.env
+.env.*
+secrets
+*token*.json
+*client_secret*.json
+session_secret*
