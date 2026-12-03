@@ -4,25 +4,60 @@
     "allow": [
       "Bash(npm run build)",
       "Bash(npm run typecheck)",
-      "Bash(npm audit*)",
-      "Bash(git status*)",
-      "Bash(git diff*)",
-      "Bash(git log*)",
+      "Bash(npm run test:e2e)",
+      "Bash(npm audit)",
+      "Bash(npm audit --omit=dev)",
+      "Bash(git status)",
+      "Bash(git status --short)",
+      "Bash(git diff)",
+      "Bash(git diff --stat)",
+      "Bash(git diff --cached)",
+      "Bash(git diff --cached --stat)",
+      "Bash(git log --oneline -10)",
+      "Bash(git log --oneline -20)",
       "Bash(.venv/Scripts/python -m pytest*)",
       "Bash(.venv/Scripts/python -m app.cli daily-report*)",
-      "Bash(.venv/Scripts/ruff check*)",
-      "Bash(.venv/Scripts/pip-audit*)",
-      "Edit(data/**)",
-      "Write(data/**)"
+      "Bash(.venv/Scripts/ruff check app tests)",
+      "Bash(.venv/Scripts/python -m pip_audit -r requirements.txt)",
+      "Edit(data/**)"
+    ],
+    "ask": [
+      "Bash(git push*)",
+      "Bash(docker compose down -v*)",
+      "Bash(docker volume rm*)"
     ],
     "deny": [
       "Read(./.env)",
       "Read(./.env.*)",
+      "Read(**/.env)",
+      "Read(**/.env.*)",
       "Read(./secrets/**)",
+      "Read(**/secrets/**)",
+      "Edit(./.env)",
+      "Edit(./.env.*)",
       "Edit(./secrets/**)",
+      "Edit(**/secrets/**)",
       "Write(./secrets/**)",
+      "Bash(cat .env*)",
+      "Bash(cat */.env*)",
+      "Bash(cat secrets/*)",
+      "Bash(type .env*)",
+      "Bash(type secrets*)",
+      "Bash(Get-Content .env*)",
+      "Bash(Get-Content secrets*)",
       "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git reset --hard*)",
       "Bash(rm -rf*)"
     ]
+  },
+  "sandbox": {
+    "filesystem": {
+      "denyRead": [
+        "./.env",
+        "./.env.*",
+        "./secrets"
+      ]
+    }
   }
 }

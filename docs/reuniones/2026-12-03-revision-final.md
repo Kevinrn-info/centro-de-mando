@@ -150,7 +150,7 @@ Estado (2026-12-03): **U1 hecho**, **U2–U4 aprobados**, **U8 resuelto**; **U5�
 | Conflicto 4 | Backend solo revisa `registrar-reporte-diario.ps1` |
 | U2–U4 | **Aprobados** (ADR 0003 aceptado). U5–U7 pendientes |
 
-### Texto propuesto para `CLAUDE.md` (U6: no aplicado; lo aplica el usuario o lo autoriza)
+### Texto propuesto para `CLAUDE.md` (U6: **aplicado** con autorización del usuario, 2026-12-03)
 - En «Estructura», línea `scripts/`:
   `scripts/    setup.ps1 · dev.ps1 · registrar-reporte-diario.ps1 · ejecutar-reporte-diario.ps1`
   y añadir `logs/       registro de la tarea de las 7:00 (ignorado por git)`.

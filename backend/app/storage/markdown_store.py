@@ -78,6 +78,14 @@ class _NoAliasDumper(yaml.SafeDumper):
         return True
 
 
+def _inline_list(dumper: yaml.SafeDumper, data: list) -> yaml.Node:
+    # Listas en línea (`tags: [git, infra]`), como en los archivos escritos a mano.
+    return dumper.represent_sequence("tag:yaml.org,2002:seq", data, flow_style=True)
+
+
+_NoAliasDumper.add_representer(list, _inline_list)
+
+
 def slugify(text: str, max_len: int = 60) -> str:
     norm = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
     slug = re.sub(r"[^a-z0-9]+", "-", norm.lower()).strip("-")
@@ -99,7 +107,12 @@ def parse_markdown(text: str) -> tuple[dict[str, Any], str]:
 def dump_markdown(meta: dict[str, Any], body: str) -> str:
     clean = {k: v for k, v in meta.items() if v is not None and v != [] and v != ""}
     front = yaml.dump(
-        clean, Dumper=_NoAliasDumper, allow_unicode=True, sort_keys=False, default_flow_style=None
+        clean,
+        Dumper=_NoAliasDumper,
+        allow_unicode=True,
+        sort_keys=False,
+        default_flow_style=False,  # bloques siempre (con None, sin listas salía en una línea)
+        width=1000,  # sin cortes de línea en títulos largos
     )
     body = body.strip()
     return f"---\n{front}---\n\n{body}\n" if body else f"---\n{front}---\n"

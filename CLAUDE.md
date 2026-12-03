@@ -14,7 +14,8 @@ backend/    FastAPI (Python, venv en backend/.venv) — API, almacenamiento, rep
 frontend/   React + TS + Vite — UI azul oscuro "tecnológica"
 data/       tasks/ · notes/ · reports/  (versionado en git; .trash/ no)
 docs/       arquitectura.md · seguridad.md · integracion-google.md · adr/
-scripts/    setup.ps1 · dev.ps1 · registrar-reporte-diario.ps1
+scripts/    setup.ps1 · dev.ps1 · registrar-reporte-diario.ps1 · ejecutar-reporte-diario.ps1
+logs/       registro de la tarea de las 7:00 (ignorado por git)
 secrets/    credenciales (ignorado por git; lectura denegada a Claude)
 ```
 
@@ -23,6 +24,7 @@ secrets/    credenciales (ignorado por git; lectura denegada a Claude)
 |---|---|
 | Instalar todo | `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1` |
 | Arrancar (dev) | `powershell -ExecutionPolicy Bypass -File scripts\dev.ps1` → http://127.0.0.1:5173 |
+| Backend solo | `cd backend && .venv/Scripts/python -m uvicorn --factory app.main:create_app --reload --host 127.0.0.1` |
 | Docker | `docker compose up --build -d` → http://localhost:8080 |
 | Tests backend | `cd backend && .venv/Scripts/python -m pytest && .venv/Scripts/ruff check app tests` |
 | Build frontend | `cd frontend && npm run build` |
@@ -46,3 +48,6 @@ De anthropics/skills (Apache-2.0): `frontend-design`, `webapp-testing`, `interna
 - Borrar = mover a `data/.trash/`.
 - Antes de dar por terminado un cambio: tests + ruff (backend) y `npm run build` (frontend).
 - Cambios de arquitectura → ADR en `docs/adr/`.
+- Instalar paquetes siempre con `.venv/Scripts/python -m pip`; si se copia el proyecto, recrear el
+  venv (`python -m venv --clear backend/.venv` + `setup.ps1`).
+- Login con Google opcional (`CDM_AUTH_ENABLED`); ver ADR 0002 y 0003.

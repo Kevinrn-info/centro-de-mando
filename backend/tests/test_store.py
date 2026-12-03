@@ -176,3 +176,28 @@ def test_daily_report_orders_by_priority_not_alphabetically():
     out = build_daily_report([mk("tm", "medium"), mk("tl", "low"), mk("th", "high")], today)
     section = out.split("## 📅 Para hoy")[1].split("##")[0]
     assert section.index("**th**") < section.index("**tm**") < section.index("**tl**")
+
+
+def test_frontmatter_is_block_style_even_without_lists():
+    """Regresión: con default_flow_style=None, un frontmatter sin listas salía en una sola línea."""
+    from datetime import datetime, timedelta, timezone
+
+    from app.storage.markdown_store import dump_markdown
+
+    meta = {
+        "title": "Bienvenida — cómo funciona",
+        "pinned": True,
+        "updated": datetime(2026, 12, 3, 17, 26, 13, tzinfo=timezone(timedelta(hours=-6))),
+    }
+    text = dump_markdown(meta, "cuerpo")
+    assert "{" not in text and "!!timestamp" not in text
+    assert "title: Bienvenida — cómo funciona\n" in text
+    assert "updated: 2026-12-03 17:26:13-06:00\n" in text
+    assert parse_markdown(text)[0]["pinned"] is True
+
+
+def test_lists_stay_inline_in_block_frontmatter():
+    from app.storage.markdown_store import dump_markdown
+
+    text = dump_markdown({"title": "x", "tags": ["git", "infra"]}, "")
+    assert "title: x\ntags: [git, infra]\n" in text

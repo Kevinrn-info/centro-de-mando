@@ -2,6 +2,7 @@
 title: Bienvenida — cómo funciona
 project: Centro de Mando
 pinned: true
+updated: 2026-12-03 17:26:13-06:00
 ---
 
 # Tu centro de mando
