@@ -8,8 +8,18 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>Centro de Mando</title>
   </head>
-  <body>
-    <div id="root"></div>
+  <body style="background: #050b18">
+    <div id="root">
+      <!-- Se ve solo si la app no arranca: React reemplaza este contenido al montar. -->
+      <div style="max-width: 36rem; margin: 15vh auto; padding: 0 16px; font-family: system-ui, sans-serif; color: #cbd5e1; background: #050b18; line-height: 1.5">
+        <h1 style="font-size: 1.25rem; color: #e2e8f0">Centro de Mando no ha arrancado</h1>
+        <p>Este archivo no se puede abrir con doble clic: el navegador bloquea sus scripts en <code>file://</code>.</p>
+        <p>Arranca la app con <code>scripts\dev.ps1</code> y entra en
+          <a href="http://127.0.0.1:5173" style="color: #60a5fa">http://127.0.0.1:5173</a>
+          (o <a href="http://localhost:8080" style="color: #60a5fa">http://localhost:8080</a> con Docker).</p>
+        <p>Si ya la abres desde esa dirección, pulsa F12 → Consola para ver el error.</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
