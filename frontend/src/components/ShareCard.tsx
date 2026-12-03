@@ -1,12 +1,12 @@
 import { forwardRef } from 'react';
-import { MONTHS, fromISODate } from '../lib/dates';
+import { MONTHS, fromISODate, isISODate } from '../lib/dates';
 import { PRIORITY_LABEL, STATUS_LABEL, type TaskInput } from '../types';
 
 const WEEKDAYS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 
 /** Tarjeta visual de una tarea. Es lo que se exporta como imagen PNG para compartir. */
 export const ShareCard = forwardRef<HTMLDivElement, { task: TaskInput }>(({ task }, ref) => {
-  const d = task.due ? fromISODate(task.due) : null;
+  const d = isISODate(task.due) ? fromISODate(task.due) : null;
   return (
     <div ref={ref} className="share-card">
       <div className="sc-top">

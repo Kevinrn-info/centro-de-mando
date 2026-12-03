@@ -1,4 +1,24 @@
-# Opcional: solo cuando actives la integración con Google Tasks / Calendar.
-google-api-python-client>=2.140
-google-auth>=2.34
-google-auth-oauthlib>=1.2
+# Opcional: solo cuando actives la integración con Google Tasks / Calendar o el login con Google.
+# Versiones exactas (probadas con Python 3.12+). Instalar:  python -m pip install -r requirements-google.txt
+# En Docker:  docker compose build --build-arg INSTALL_GOOGLE=true backend
+# Directas
+google-api-python-client==2.203.0
+google-auth==2.63.2
+google-auth-oauthlib==1.5.0
+# Transitivas (fijadas para que la build sea reproducible)
+certifi==2026.11.20
+charset-normalizer==3.5.3
+google-api-core==2.45.0
+google-auth-httplib2==0.4.4
+googleapis-common-protos==1.76.0
+httplib2==0.32.1
+oauthlib==4.0.1
+proto-plus==1.29.0
+protobuf==7.36.2
+pyasn1==0.6.5
+pyasn1-modules==0.4.2
+pyparsing==3.3.3
+requests==2.34.2
+requests-oauthlib==2.0.0
+uritemplate==4.2.0
+urllib3==2.8.0

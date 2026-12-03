@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { api } from './api';
+import { api, type AuthUser } from './api';
 import { Calendar } from './components/Calendar';
 import { NotesPanel } from './components/NotesPanel';
 import { ReportModal } from './components/ReportModal';
@@ -11,7 +11,12 @@ import type { Status, Task, TaskInput } from './types';
 
 type Editing = { task: Task | null; defaults?: Partial<TaskInput> } | null;
 
-export default function App() {
+interface Props {
+  user: AuthUser | null;
+  onLogout?: () => void;
+}
+
+export default function App({ user, onLogout }: Props) {
   const { tasks, notes, live, error, reload } = useWorkspace();
   const [project, setProject] = useState('');
   const [editing, setEditing] = useState<Editing>(null);
@@ -39,12 +44,15 @@ export default function App() {
     void reload('tasks');
   }, [reload]);
 
-  const guard = async (fn: () => Promise<unknown>) => {
+  /** Ejecuta una acción de la API y recarga; devuelve false (y avisa) si falla. */
+  const guard = async (fn: () => Promise<unknown>): Promise<boolean> => {
     try {
       await fn();
       await reload('tasks');
+      return true;
     } catch (err) {
       notify(`Error: ${(err as Error).message}`);
+      return false;
     }
   };
 
@@ -57,6 +65,8 @@ export default function App() {
         live={live}
         onNewTask={() => setEditing({ task: null, defaults: { project } })}
         onReport={() => setShowReport(true)}
+        user={user}
+        onLogout={onLogout}
       />
       {error && <div className="banner">No se pudo conectar con la API ({error}). ¿Está corriendo el backend?</div>}
 

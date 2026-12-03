@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { AuthUser } from '../api';
 import { longDate, todayISO } from '../lib/dates';
 
 interface Props {
@@ -8,9 +9,11 @@ interface Props {
   live: boolean;
   onNewTask: () => void;
   onReport: () => void;
+  user: AuthUser | null;
+  onLogout?: () => void;
 }
 
-export function TopBar({ projects, project, onProject, live, onNewTask, onReport }: Props) {
+export function TopBar({ projects, project, onProject, live, onNewTask, onReport, user, onLogout }: Props) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 30_000);
@@ -31,7 +34,7 @@ export function TopBar({ projects, project, onProject, live, onNewTask, onReport
         {longDate(todayISO())} · {hhmm}
       </span>
       <div className="topbar-spacer" />
-      <select className="select" style={{ width: 200 }} value={project} onChange={(e) => onProject(e.target.value)} aria-label="Filtrar por proyecto">
+      <select className="select project-select" value={project} onChange={(e) => onProject(e.target.value)} aria-label="Filtrar por proyecto">
         <option value="">Todos los proyectos</option>
         {projects.map((p) => (
           <option key={p} value={p}>
@@ -39,7 +42,7 @@ export function TopBar({ projects, project, onProject, live, onNewTask, onReport
           </option>
         ))}
       </select>
-      <span className="live" title={live ? 'Sincronizado con la carpeta data/' : 'Sin conexión con la API'}>
+      <span className="live" role="status" title={live ? 'Sincronizado con la carpeta data/' : 'Sin conexión con la API'}>
         <span className={`live-dot ${live ? 'on' : ''}`} />
         {live ? 'en vivo' : 'desconectado'}
       </span>
@@ -49,6 +52,19 @@ export function TopBar({ projects, project, onProject, live, onNewTask, onReport
       <button className="btn btn-primary" onClick={onNewTask}>
         + Nueva tarea
       </button>
+      {user && (
+        <div className="user-chip" title={user.email}>
+          <span className="user-avatar" aria-hidden>
+            {(user.name || user.email).charAt(0).toUpperCase()}
+          </span>
+          <span className="user-name">{user.name || user.email}</span>
+          {onLogout && (
+            <button className="btn btn-ghost btn-icon" onClick={onLogout} title="Cerrar sesión" aria-label="Cerrar sesión">
+              ⏻
+            </button>
+          )}
+        </div>
+      )}
     </header>
   );
 }

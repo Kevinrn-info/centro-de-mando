@@ -1,10 +1,15 @@
 # Centro de Mando — despliegue local con Docker.
 #   docker compose up --build -d     ->  http://localhost:8080
 #
+# Login y sincronización con Google (opcional, ADR 0003): se activan con el override
+# docker-compose.google.yml — instrucciones dentro de ese archivo. Sin él, el backend no tiene
+# salida a Internet, no se leen credenciales y compose no exige ningún archivo de secrets/.
+#
 # Seguridad aplicada:
 #   - Solo el frontend publica puerto, y únicamente en 127.0.0.1 (no visible en tu red).
 #   - El backend vive en una red interna sin salida a Internet.
 #   - Contenedores sin root, sistema de archivos de solo lectura, sin capabilities.
+#   - Sin env_file: el contenedor solo recibe las variables listadas aquí (interpoladas desde .env).
 name: centro-de-mando
 
 x-hardening: &hardening
@@ -15,7 +20,11 @@ x-hardening: &hardening
 
 services:
   backend:
-    build: ./backend
+    build:
+      context: ./backend
+      args:
+        # true = incluye las librerías de Google (login/sync). Ver docs/integracion-google.md.
+        INSTALL_GOOGLE: ${INSTALL_GOOGLE:-false}
     <<: *hardening
     environment:
       CDM_DATA_DIR: /data
@@ -23,10 +32,10 @@ services:
       CDM_ALLOWED_ORIGINS: '["http://localhost:8080","http://127.0.0.1:8080"]'
       CDM_ALLOWED_HOSTS: '["localhost","127.0.0.1","backend"]'
       TZ: ${TZ:-UTC}
+      # Zona IANA para los eventos de Calendar (p. ej. Europe/Madrid). Vacío = la de TZ.
+      CDM_TIMEZONE: ${CDM_TIMEZONE:-}
     volumes:
       - ./data:/data
-      # Al activar Google: descomenta y quita `internal: true` de la red `private`.
-      # - ./secrets:/secrets:ro
     tmpfs: [/tmp]
     networks: [private]
     mem_limit: 256m
@@ -38,6 +47,7 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     tmpfs: [/tmp, /var/cache/nginx]
+    pids_limit: 100
     depends_on:
       backend:
         condition: service_healthy

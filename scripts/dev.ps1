@@ -9,7 +9,7 @@ if (-not (Test-Path $py)) { throw "No existe backend\.venv. Ejecuta primero scri
 
 Start-Process powershell -WorkingDirectory (Join-Path $Root 'backend') -ArgumentList @(
     '-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-Command',
-    "`$host.UI.RawUI.WindowTitle='CDM backend'; & '$py' -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000"
+    "`$host.UI.RawUI.WindowTitle='CDM backend'; & '$py' -m uvicorn app.main:create_app --factory --reload --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 3"
 )
 Start-Process powershell -WorkingDirectory (Join-Path $Root 'frontend') -ArgumentList @(
     '-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-Command', "`$host.UI.RawUI.WindowTitle='CDM frontend'; npm.cmd run dev"

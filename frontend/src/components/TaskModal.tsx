@@ -16,10 +16,13 @@ interface Props {
 const EMPTY: TaskInput = { title: '', status: 'todo', priority: 'medium', project: '', due: '', time: '', duration: null, tags: [], body: '' };
 
 export function TaskModal({ task, defaults, projects, onClose, notify }: Props) {
-  const [form, setForm] = useState<TaskInput>(() => ({ ...EMPTY, ...defaults, ...(task ?? {}) }));
+  const [form, setForm] = useState<TaskInput>(() => ({ ...EMPTY, ...defaults, ...(task ? editable(task) : {}) }));
   const [tagsText, setTagsText] = useState(form.tags.join(', '));
+  const initial = useRef(JSON.stringify([form, tagsText]));
+  const dirty = JSON.stringify([form, tagsText]) !== initial.current;
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
 
   const set = <K extends keyof TaskInput>(key: K, value: TaskInput[K]) => setForm((f) => ({ ...f, [key]: value }));
@@ -28,8 +31,9 @@ export function TaskModal({ task, defaults, projects, onClose, notify }: Props) 
   const save = async (e: FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    // Solo los campos editables (sin id/created/updated/google_*).
     const payload: Partial<TaskInput> = {
-      ...preview,
+      ...editable(preview),
       project: form.project?.trim() || null,
       due: form.due || null,
       time: form.time || null,
@@ -49,9 +53,16 @@ export function TaskModal({ task, defaults, projects, onClose, notify }: Props) 
 
   const remove = async () => {
     if (!task || !window.confirm(`¿Eliminar "${task.title}"? Se moverá a data/.trash/`)) return;
-    await api.deleteTask(task.id);
-    notify('Tarea eliminada');
-    onClose();
+    setDeleting(true);
+    try {
+      await api.deleteTask(task.id);
+      notify('Tarea eliminada');
+      onClose();
+    } catch (err) {
+      notify(`Error: ${(err as Error).message}`);
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const exportImage = async (mode: 'save' | 'share') => {
@@ -74,7 +85,7 @@ export function TaskModal({ task, defaults, projects, onClose, notify }: Props) 
   };
 
   return (
-    <Modal title={task ? 'Editar tarea' : 'Nueva tarea'} onClose={onClose}>
+    <Modal title={task ? 'Editar tarea' : 'Nueva tarea'} onClose={onClose} dirty={dirty && !saving}>
       <div className="task-modal">
         <form className="task-form" onSubmit={save}>
           <label className="field">
@@ -140,7 +151,7 @@ export function TaskModal({ task, defaults, projects, onClose, notify }: Props) 
               Cancelar
             </button>
             {task && (
-              <button className="btn btn-danger" type="button" style={{ marginLeft: 'auto' }} onClick={remove}>
+              <button className="btn btn-danger" type="button" style={{ marginLeft: 'auto' }} onClick={remove} disabled={deleting || saving}>
                 Eliminar
               </button>
             )}
@@ -162,6 +173,11 @@ export function TaskModal({ task, defaults, projects, onClose, notify }: Props) 
       </div>
     </Modal>
   );
+}
+
+function editable(t: TaskInput): TaskInput {
+  const { title, status, priority, project, due, time, duration, tags, body } = t;
+  return { title, status, priority, project, due, time, duration, tags, body };
 }
 
 function splitTags(text: string): string[] {

@@ -14,9 +14,11 @@ export interface Task {
   body: string;
   created?: string | null;
   updated?: string | null;
+  google_task_id?: string | null;
+  google_event_id?: string | null;
 }
 
-export type TaskInput = Omit<Task, 'id' | 'created' | 'updated'>;
+export type TaskInput = Omit<Task, 'id' | 'created' | 'updated' | 'google_task_id' | 'google_event_id'>;
 
 export interface Note {
   id: string;

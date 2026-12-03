@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es">
+  <head><meta charset="UTF-8" /><title>e2e markdown</title></head>
+  <body>
+    <!-- Página de prueba SOLO para `npm run test:e2e`. No es entrada del build (vite build solo usa /index.html). -->
+    <pre id="out">pending</pre>
+    <script type="module">
+      import { renderMarkdown } from '/src/lib/markdown.ts';
+      const cases = {
+        form: '<form action="https://evil.test"><input name="x"><button>ok</button></form>',
+        style: '<style>body{display:none}</style>texto',
+        styleAttr: '<p style="position:fixed;inset:0">hola</p>',
+        imgExternal: '![x](https://evil.test/p.png) y <img src="//evil.test/p.png"> y <img src="http://evil.test/a.png">',
+        imgLocal: '<img src="data:image/png;base64,iVBORw0KGgo=" alt="local">',
+        link: '[web](https://example.com) y <a href="https://example.org" target="_self" rel="opener">x</a>',
+        script: '<script>window.__pwn=1<\/script><img src=x onerror="window.__pwn=1">',
+        textarea: '<textarea>a</textarea><select><option>1</option></select>',
+        media: '<video src="https://evil.test/v.mp4" poster="https://evil.test/p.png" controls></video><audio src="https://evil.test/a.mp3"></audio><p background="https://evil.test/b.png">fin</p>',
+        normal: '# Título\n\n- **negrita** y `código`',
+      };
+      const out = {};
+      for (const [k, v] of Object.entries(cases)) out[k] = renderMarkdown(v);
+      document.getElementById('out').textContent = JSON.stringify({ out, pwn: window.__pwn ?? null });
+      document.title = 'done';
+    </script>
+  </body>
+</html>

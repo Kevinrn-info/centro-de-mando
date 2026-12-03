@@ -10,14 +10,32 @@ export function ReportModal({ onClose, notify }: { onClose: () => void; notify: 
   const [error, setError] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
 
+  const started = useRef(false);
+  const alive = useRef(true);
+
   useEffect(() => {
-    api.dailyReport().then(setReport, (e: Error) => setError(e.message));
+    alive.current = true;
+    // POST con efecto (escribe el reporte): una sola vez aunque StrictMode monte dos veces en desarrollo.
+    if (!started.current) {
+      started.current = true;
+      api.dailyReport().then(
+        (r) => alive.current && setReport(r),
+        (e: Error) => alive.current && setError(e.message),
+      );
+    }
+    return () => {
+      alive.current = false;
+    };
   }, []);
 
   const saveImage = async () => {
     if (!ref.current || !report) return;
-    downloadBlob(await nodeToPng(ref.current), `reporte-${report.date}.png`);
-    notify('Imagen del reporte guardada');
+    try {
+      downloadBlob(await nodeToPng(ref.current), `reporte-${report.date}.png`);
+      notify('Imagen del reporte guardada');
+    } catch (err) {
+      notify(`No se pudo exportar: ${(err as Error).message}`);
+    }
   };
 
   return (

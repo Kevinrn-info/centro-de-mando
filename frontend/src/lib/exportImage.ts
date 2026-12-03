@@ -3,6 +3,8 @@ import { toBlob } from 'html-to-image';
 export type ShareOutcome = 'shared' | 'copied' | 'downloaded' | 'cancelled';
 
 export async function nodeToPng(node: HTMLElement): Promise<Blob> {
+  // Sin esperar a las fuentes, la imagen puede salir con la tipografía de respaldo.
+  await document.fonts?.ready;
   const blob = await toBlob(node, { pixelRatio: 2, cacheBust: true });
   if (!blob) throw new Error('No se pudo generar la imagen');
   return blob;

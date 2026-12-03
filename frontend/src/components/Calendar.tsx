@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { MONTHS, WEEKDAYS_SHORT, monthGrid, todayISO } from '../lib/dates';
+import { useToday } from '../hooks/useToday';
+import { MONTHS, WEEKDAYS_SHORT, longDate, monthGrid } from '../lib/dates';
 import type { Task } from '../types';
 import { Window } from './Window';
 
@@ -15,7 +16,7 @@ const sortInDay = (a: Task, b: Task) =>
   (a.time ?? '99').localeCompare(b.time ?? '99');
 
 export function Calendar({ tasks, onOpen, onCreate, onMove }: Props) {
-  const today = todayISO();
+  const today = useToday();
   const [cursor, setCursor] = useState(() => {
     const d = new Date();
     return { y: d.getFullYear(), m: d.getMonth() };
@@ -85,6 +86,8 @@ export function Calendar({ tasks, onOpen, onCreate, onMove }: Props) {
             return (
               <div
                 key={iso}
+                role="group"
+                aria-label={`${longDate(iso)}${items.length ? `, ${items.length} tarea${items.length > 1 ? 's' : ''}` : ''}`}
                 className={classes}
                 onDoubleClick={(e) => e.target === e.currentTarget && onCreate(iso)}
                 onDragOver={(e) => {

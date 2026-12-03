@@ -6,8 +6,10 @@ secrets/*
 !secrets/README.md
 *.pem
 *.key
-token*.json
-client_secret*.json
+# Credenciales de Google y clave de sesión en CUALQUIER carpeta (no solo en secrets/).
+*token*.json
+*client_secret*.json
+session_secret*
 
 # --- Python ---
 .venv/

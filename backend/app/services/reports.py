@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from app.models import Task
+from app.storage import atomic_write_text
 
 DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 MESES = [
@@ -49,7 +50,7 @@ def build_daily_report(tasks: list[Task], today: date, now: datetime | None = No
     open_tasks = [t for t in tasks if t.status != "done"]
     overdue = sorted((t for t in open_tasks if t.due and t.due < today), key=lambda t: t.due)
     due_today = sorted(
-        (t for t in open_tasks if t.due == today), key=lambda t: (t.time or "99", t.priority)
+        (t for t in open_tasks if t.due == today), key=lambda t: (t.time or "99", _PRIO_SCORE[t.priority])
     )
     doing = [t for t in open_tasks if t.status == "doing"]
     week_end = today + timedelta(days=7)
@@ -108,5 +109,5 @@ def report_path(reports_dir: Path, day: date) -> Path:
 def write_daily_report(tasks: list[Task], reports_dir: Path, day: date) -> Path:
     reports_dir.mkdir(parents=True, exist_ok=True)
     path = report_path(reports_dir, day)
-    path.write_text(build_daily_report(tasks, day), encoding="utf-8", newline="\n")
+    atomic_write_text(path, build_daily_report(tasks, day))
     return path
