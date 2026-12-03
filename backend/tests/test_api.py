@@ -1,5 +1,7 @@
 from datetime import date, timedelta
 
+from app.config import Settings
+
 
 def test_health(client):
     assert client.get("/api/health").json()["status"] == "ok"
@@ -134,3 +136,130 @@ def test_importing_main_has_no_side_effects():
 def test_daily_report_write_is_atomic_and_leaves_no_temp(client, settings):
     assert client.post("/api/reports/daily").status_code == 201
     assert not list((settings.data_dir / "reports").glob(".*.tmp"))
+
+
+# ---------------------------------------------------------------- Oleada 2: filtros, notas, reportes
+def _seed(client):
+    for title, extra in [
+        ("A", {"project": "P1", "due": "2026-12-01"}),
+        ("B", {"project": "P1", "due": "2026-12-10", "status": "done"}),
+        ("C", {"project": "P2", "due": "2026-12-20", "status": "doing"}),
+        ("D", {}),
+    ]:
+        assert client.post("/api/tasks", json={"title": title, **extra}).status_code == 201
+
+
+def _ids(client, **params):
+    return sorted(t["id"] for t in client.get("/api/tasks", params=params).json())
+
+
+def test_task_filters(client):
+    _seed(client)
+    assert _ids(client, project="P1") == ["a", "b"]
+    assert _ids(client, status="done") == ["b"]
+    assert _ids(client, **{"from": "2026-12-05"}) == ["b", "c"]  # sin fecha no entra en rangos
+    assert _ids(client, **{"to": "2026-12-10"}) == ["a", "b"]
+    assert _ids(client, project="P1", status="todo", **{"from": "2026-12-01"}) == ["a"]
+    assert _ids(client, status="inexistente") == []
+    assert client.get("/api/tasks", params={"from": "ayer"}).status_code == 422
+
+
+def test_projects_summary_counts_tasks_and_notes(client):
+    _seed(client)
+    client.post("/api/notes", json={"title": "N", "project": "P2"})
+    assert client.get("/api/projects").json() == [
+        {"name": "P1", "tasks_open": 1, "tasks_done": 1, "notes": 0},
+        {"name": "P2", "tasks_open": 1, "tasks_done": 0, "notes": 1},
+    ]
+
+
+def test_notes_errors_filter_and_delete(client, settings):
+    assert client.get("/api/notes/Mayus").status_code == 400
+    assert client.get("/api/notes/no-existe").status_code == 404
+    assert client.patch("/api/notes/no-existe", json={"pinned": True}).status_code == 404
+    assert client.delete("/api/notes/no-existe").status_code == 404
+    n = client.post("/api/notes", json={"title": "Idea", "project": "X"}).json()
+    client.post("/api/notes", json={"title": "Otra"})
+    assert [x["id"] for x in client.get("/api/notes", params={"project": "X"}).json()] == [n["id"]]
+    assert client.delete(f"/api/notes/{n['id']}").status_code == 204
+    assert list((settings.data_dir / ".trash" / "notes").glob("idea.*.md"))
+    assert client.get(f"/api/notes/{n['id']}").status_code == 404
+
+
+def test_reports_list_get_and_invalid_day(client):
+    assert client.get("/api/reports").json() == []
+    assert client.get("/api/reports/2026-12-05").status_code == 404
+    assert client.get("/api/reports/no-es-fecha").status_code == 422
+    assert client.post("/api/reports/daily", params={"day": "2026-12-05"}).status_code == 201
+    assert client.post("/api/reports/daily", params={"day": "xx"}).status_code == 422
+    assert client.get("/api/reports").json() == ["2026-12-05"]
+    r = client.get("/api/reports/2026-12-05").json()
+    assert r["date"] == "2026-12-05" and r["path"] == "data/reports/2026-12-05.md"
+    assert "Reporte diario" in r["content"]
+
+
+def test_tag_length_limit_and_patch_tags_as_text(client):
+    assert client.post("/api/tasks", json={"title": "t", "tags": ["x" * 41]}).status_code == 422
+    assert client.post("/api/notes", json={"title": "t", "tags": ["x" * 41]}).status_code == 422
+    tid = client.post("/api/tasks", json={"title": "t"}).json()["id"]
+    assert client.patch(f"/api/tasks/{tid}", json={"tags": ["x" * 41]}).status_code == 422
+    assert client.patch(f"/api/tasks/{tid}", json={"tags": "a, b"}).json()["tags"] == ["a", "b"]
+
+
+def test_default_allowed_hosts_exclude_docker_alias():
+    assert "backend" not in Settings(_env_file=None).allowed_hosts
+
+
+# ---------------------------------------------------------------- Sincronización vía API
+def _sync_client(tmp_path, monkeypatch, *, build=None, push=None):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+    from app.services import sync
+
+    s = Settings(data_dir=tmp_path / "d", allowed_hosts=["testserver"], google_enabled=True)
+    monkeypatch.setattr(sync, "build_google_providers", build or (lambda _s: (None, None)))
+    if push:
+        monkeypatch.setattr(sync, "push_all", push)
+    return TestClient(create_app(s), headers={"Origin": "http://localhost:5173"})
+
+
+def test_sync_ok_and_partial_and_total_failure(tmp_path, monkeypatch):
+    from app.services.sync import SyncResult
+
+    c = _sync_client(tmp_path, monkeypatch, push=lambda *_: SyncResult(tasks_pushed=2))
+    assert c.post("/api/integrations/google/sync").json() == {
+        "ok": True, "tasks_pushed": 2, "events_pushed": 0, "removed": 0, "errors": [],
+    }
+    c = _sync_client(tmp_path, monkeypatch, push=lambda *_: SyncResult(tasks_pushed=1, errors=["x: E"]))
+    r = c.post("/api/integrations/google/sync")
+    assert r.status_code == 200 and r.json()["ok"] is False and r.json()["errors"] == ["x: E"]
+    c = _sync_client(tmp_path, monkeypatch, push=lambda *_: SyncResult(errors=["x: E"]))
+    r = c.post("/api/integrations/google/sync")
+    assert r.status_code == 502 and isinstance(r.json()["detail"], str)
+
+
+def test_sync_credential_errors_do_not_leak_paths(tmp_path, monkeypatch):
+    from app.providers.google_auth import GoogleUnavailableError
+
+    def unavailable(_s):
+        raise GoogleUnavailableError(r"No existe C:\Users\yo\secrets\google_token.json")
+
+    r = _sync_client(tmp_path, monkeypatch, build=unavailable).post("/api/integrations/google/sync")
+    assert r.status_code == 409 and "secrets" not in r.text and "Users" not in r.text
+
+    def broken(_s):
+        raise RuntimeError(r"invalid_grant en C:\Users\yo\token.json")
+
+    r = _sync_client(tmp_path, monkeypatch, build=broken).post("/api/integrations/google/sync")
+    assert r.status_code == 502 and "Users" not in r.text
+
+
+def test_sync_busy_is_409(tmp_path, monkeypatch):
+    from app.services.sync import SyncBusyError
+
+    def busy(*_):
+        raise SyncBusyError("x")
+
+    r = _sync_client(tmp_path, monkeypatch, push=busy).post("/api/integrations/google/sync")
+    assert r.status_code == 409

@@ -9,6 +9,7 @@ const readAuthError = () => new URL(window.location.href).searchParams.get('auth
 export function AuthGate() {
   const [auth, setAuth] = useState<AuthState | null>(null);
   const [failed, setFailed] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error] = useState(readAuthError);
 
   useEffect(() => {
@@ -44,9 +45,17 @@ export function AuthGate() {
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
   }, [check]);
 
+  useEffect(() => {
+    if (!notice) return;
+    const id = window.setTimeout(() => setNotice(null), 4000);
+    return () => window.clearTimeout(id);
+  }, [notice]);
+
   const logout = useCallback(async () => {
     try {
       await api.logout();
+    } catch {
+      setNotice('No se pudo cerrar la sesión. Inténtalo de nuevo.');
     } finally {
       await check();
     }
@@ -64,7 +73,23 @@ export function AuthGate() {
       </div>
     );
   }
-  if (!auth) return <div className="login" aria-busy="true" />;
+  if (!auth)
+    return (
+      <div className="login" aria-busy="true">
+        <p className="login-loading" role="status">
+          Conectando…
+        </p>
+      </div>
+    );
   if (!auth.authenticated) return <Login problem={auth.problem} error={error} />;
-  return <App user={auth.enabled ? auth.user : null} onLogout={auth.enabled ? logout : undefined} />;
+  return (
+    <>
+      <App user={auth.enabled ? auth.user : null} onLogout={auth.enabled ? logout : undefined} />
+      {notice && (
+        <div className="toast" role="alert">
+          {notice}
+        </div>
+      )}
+    </>
+  );
 }

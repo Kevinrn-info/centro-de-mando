@@ -15,6 +15,7 @@
         link: '[web](https://example.com) y <a href="https://example.org" target="_self" rel="opener">x</a>',
         script: '<script>window.__pwn=1<\/script><img src=x onerror="window.__pwn=1">',
         textarea: '<textarea>a</textarea><select><option>1</option></select>',
+        media: '<video src="https://evil.test/v.mp4" poster="https://evil.test/p.png" controls></video><audio src="https://evil.test/a.mp3"></audio><p background="https://evil.test/b.png">fin</p>',
         normal: '# Título\n\n- **negrita** y `código`',
       };
       const out = {};

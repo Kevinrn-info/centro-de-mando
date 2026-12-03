@@ -78,6 +78,7 @@ try {
   check('enlaces con target="_blank"', anchors.every((a) => /target="_blank"/.test(a)));
   check('elimina <script> y onerror (sin ejecución)', !/<script|onerror/i.test(out.script) && pwn === null);
   check('elimina <textarea>/<select>', !/<(textarea|select|option)\b/i.test(out.textarea));
+  check('elimina <video>/<audio>/<source>/<track>, poster y background', !/<(video|audio|source|track)|poster|background/i.test(out.media) && /fin/.test(out.media));
   check('el Markdown normal sigue funcionando', /<h1>Título<\/h1>/.test(out.normal) && /<strong>negrita<\/strong>/.test(out.normal) && /<code>código<\/code>/.test(out.normal));
 } catch (err) {
   console.error(String(err));

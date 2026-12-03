@@ -6,7 +6,9 @@
 
 ## Contexto
 El ADR 0002 dejó el login con Google funcionando en desarrollo, pero en Docker no puede funcionar:
-1. La imagen del backend solo instala `requirements.txt` (sin librerías de Google).
+1. ~~La imagen del backend solo instala `requirements.txt`.~~ **Resuelto en la oleada 2:**
+   `ARG INSTALL_GOOGLE` (ver Decisión 1). Imagen base `python:3.12-slim`, arranque con
+   `uvicorn app.main:create_app --factory`.
 2. El backend vive en la red `private` (`internal: true`), sin salida a Internet para canjear el
    código ni verificar el `id_token`.
 3. `secrets/` se montaría en solo lectura: no se puede guardar ni refrescar
@@ -18,9 +20,11 @@ El ADR 0002 dejó el login con Google funcionando en desarrollo, pero en Docker 
    token de sincronización: las tareas podrían acabar en la cuenta de Google de otra persona.
 
 ## Decisión
-1. **Imagen con extra opcional**: `ARG INSTALL_GOOGLE=false` en `backend/Dockerfile`; con
-   `true` instala `requirements-google.txt` (versiones exactas). En compose:
-   `build.args.INSTALL_GOOGLE`. Por defecto la imagen sigue siendo mínima. *(Oleada 2, backend.)*
+1. **Imagen con extra opcional** — **ya implementado (oleada 2, backend)**:
+   `ARG INSTALL_GOOGLE=false` en `backend/Dockerfile`; con `true` instala
+   `requirements-google.txt` (versiones exactas). En compose:
+   `build.args.INSTALL_GOOGLE: ${INSTALL_GOOGLE:-false}`. Por sí solo no habilita el login:
+   faltan los puntos 2–4.
 2. **Red de salida solo para el backend** *(U2)*: nueva red `egress` (no interna) a la que
    se une únicamente `backend`, y solo cuando se activa Google. `private` sigue siendo
    `internal: true` y el frontend no gana salida. No se publica ningún puerto nuevo.
@@ -66,6 +70,7 @@ El ADR 0002 dejó el login con Google funcionando en desarrollo, pero en Docker 
 ## Implementación (oleada 3, tras aprobar este ADR)
 | Parte | Responsable | Archivos |
 |---|---|---|
-| Red `egress`, volumen `/state`, Compose secrets, `mkdir /state` + `chown` | seguridad | `docker-compose.yml`, `backend/Dockerfile` |
+| ~~`ARG INSTALL_GOOGLE`~~ (hecho en O2) | backend | `backend/Dockerfile`, `docker-compose.yml` |
+| Red `egress`, volumen `/state`, Compose secrets, `mkdir /state` + `chown` (sobre la imagen `python:3.12-slim` de O2) | seguridad | `docker-compose.yml`, `backend/Dockerfile` |
 | `services/auth.py`, `CDM_GOOGLE_SYNC_EMAIL`, dueño en el token, tests | backend | `api/auth_routes.py`, `providers/google_auth.py`, `services/auth.py`, `config.py`, tests |
 | Documentación | arquitecto | `docs/arquitectura.md`, `docs/integracion-google.md` |

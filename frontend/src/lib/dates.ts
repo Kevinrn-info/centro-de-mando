@@ -18,6 +18,12 @@ export function fromISODate(s: string): Date {
   return new Date(y, m - 1, d);
 }
 
+/** true si es una fecha 'AAAA-MM-DD' real (rechaza 2026-02-31, textos vacíos o parciales). */
+export function isISODate(s: string | null | undefined): s is string {
+  if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  return toISODate(fromISODate(s)) === s;
+}
+
 export const todayISO = () => toISODate(new Date());
 
 /** 42 días (6 semanas, lunes primero) que cubren el mes indicado. */

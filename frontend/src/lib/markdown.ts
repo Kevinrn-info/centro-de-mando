@@ -4,8 +4,8 @@ import { marked } from 'marked';
 marked.setOptions({ gfm: true, breaks: true });
 
 /** Etiquetas/atributos que nunca deben salir de una nota: permitirían superponer UI falsa (CSS) o formularios. */
-const FORBID_TAGS = ['style', 'form', 'input', 'button', 'textarea', 'select', 'option', 'link', 'meta', 'iframe', 'object', 'embed'];
-const FORBID_ATTR = ['style', 'formaction', 'srcset'];
+const FORBID_TAGS = ['style', 'form', 'input', 'button', 'textarea', 'select', 'option', 'link', 'meta', 'iframe', 'object', 'embed', 'video', 'audio', 'source', 'track'];
+const FORBID_ATTR = ['style', 'formaction', 'srcset', 'poster', 'background'];
 const EXTERNAL_SRC = /^\s*(?:[a-z][a-z0-9+.-]*:)?\/\//i;
 
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {

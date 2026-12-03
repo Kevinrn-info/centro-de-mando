@@ -38,7 +38,7 @@ from pydantic import BaseModel, ValidationError
 log = logging.getLogger(__name__)
 
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,119}$")
-_FRONTMATTER_RE = re.compile(r"^---\s*\r?\n(.*?)\r?\n---\s*(?:\r?\n|$)", re.DOTALL)
+_FRONTMATTER_RE = re.compile(r"^---[ \t]*\r?\n(?:(.*?)\r?\n)?---[ \t]*(?:\r?\n|$)", re.DOTALL)
 # Un archivo de datos legítimo es pequeño (cuerpo máx. 200 000 caracteres); más es sospechoso.
 MAX_FILE_BYTES = 1_048_576
 # Nombres de dispositivo reservados en Windows (`con.md`, `nul.md`... no se comportan como archivos).
@@ -90,7 +90,7 @@ def parse_markdown(text: str) -> tuple[dict[str, Any], str]:
     if not match:
         return {}, text.strip()
     # Equivale a safe_load (solo tipos básicos) pero sin alias.
-    meta = yaml.load(match.group(1), Loader=_NoAliasLoader) or {}  # noqa: S506
+    meta = yaml.load(match.group(1) or "", Loader=_NoAliasLoader) or {}  # noqa: S506
     if not isinstance(meta, dict):
         raise ValueError("El frontmatter debe ser un mapa YAML")
     return meta, text[match.end():].strip()
@@ -197,7 +197,7 @@ class MarkdownStore:
         if not path.is_file():
             raise NotFoundError(item_id)
         self.trash.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         os.replace(path, self.trash / f"{item_id}.{stamp}.md")
 
     @property

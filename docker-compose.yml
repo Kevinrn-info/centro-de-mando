@@ -15,7 +15,11 @@ x-hardening: &hardening
 
 services:
   backend:
-    build: ./backend
+    build:
+      context: ./backend
+      args:
+        # true = incluye las librerías de Google (login/sync). Ver docs/integracion-google.md.
+        INSTALL_GOOGLE: ${INSTALL_GOOGLE:-false}
     <<: *hardening
     environment:
       CDM_DATA_DIR: /data
@@ -46,6 +50,7 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     tmpfs: [/tmp, /var/cache/nginx]
+    pids_limit: 100
     depends_on:
       backend:
         condition: service_healthy

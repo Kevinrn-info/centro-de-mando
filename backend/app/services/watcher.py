@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -55,22 +56,50 @@ def kinds_from_paths(root: Path, paths: list[str]) -> set[str]:
     return kinds
 
 
+@dataclass
+class WatcherStatus:
+    """Estado del vigilante, expuesto en /api/health para detectar que dejó de funcionar."""
+
+    alive: bool = False
+    restarts: int = 0
+
+
 async def watch_data_dir(
     root: Path,
     broadcaster: ChangeBroadcaster,
     stop_event: asyncio.Event,
     force_polling: bool = False,
+    status: WatcherStatus | None = None,
+    backoff: tuple[float, float] = (1.0, 30.0),
 ) -> None:
+    """Vigila `root` hasta que `stop_event` se active; si falla, reintenta con espera creciente."""
     root = root.resolve()
+    status = status if status is not None else WatcherStatus()
+    delay = backoff[0]
     log.info("Vigilando cambios en %s (polling=%s)", root, force_polling)
-    try:
-        async for changes in awatch(
-            root, stop_event=stop_event, force_polling=force_polling, debounce=300
-        ):
-            kinds = kinds_from_paths(root, [path for _, path in changes])
-            if kinds:
-                broadcaster.publish(
-                    {"kinds": sorted(kinds), "at": datetime.now().astimezone().isoformat()}
-                )
-    except Exception:  # noqa: BLE001 - el vigilante nunca debe tumbar la API
-        log.exception("El vigilante de archivos se detuvo")
+    while not stop_event.is_set():
+        try:
+            status.alive = True
+            async for changes in awatch(
+                root, stop_event=stop_event, force_polling=force_polling, debounce=300
+            ):
+                delay = backoff[0]  # funciona: se reinicia la espera
+                kinds = kinds_from_paths(root, [path for _, path in changes])
+                if kinds:
+                    broadcaster.publish(
+                        {"kinds": sorted(kinds), "at": datetime.now().astimezone().isoformat()}
+                    )
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - el vigilante nunca debe tumbar la API
+            log.exception("El vigilante de archivos falló; reintento en %.0f s", delay)
+        finally:
+            status.alive = False
+        if stop_event.is_set():
+            break
+        status.restarts += 1
+        try:  # espera interrumpible por el apagado
+            await asyncio.wait_for(stop_event.wait(), timeout=delay)
+        except TimeoutError:
+            pass
+        delay = min(delay * 2, backoff[1])

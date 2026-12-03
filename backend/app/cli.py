@@ -24,7 +24,11 @@ def _repo() -> Repository[Task]:
 def cmd_daily_report(args: argparse.Namespace) -> int:
     from app.services.reports import write_daily_report
 
-    day = date.fromisoformat(args.date) if args.date else date.today()
+    try:
+        day = date.fromisoformat(args.date) if args.date else date.today()
+    except ValueError:
+        print("Fecha no válida: usa AAAA-MM-DD.", file=sys.stderr)
+        return 2
     path = write_daily_report(_repo().list(), get_settings().data_dir / "reports", day)
     print(f"Reporte generado: {path}")
     return 0

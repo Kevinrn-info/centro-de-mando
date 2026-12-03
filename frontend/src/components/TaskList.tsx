@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { useToday } from '../hooks/useToday';
 import { daysFromToday, relativeDue } from '../lib/dates';
 import { STATUS_LABEL, type Status, type Task } from '../types';
 import { Window } from './Window';
@@ -31,6 +32,7 @@ export function TaskList({ tasks, onOpen, onQuickAdd, onSetStatus }: Props) {
   const [filter, setFilter] = useState<Filter>('open');
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
+  useToday(); // re-render a medianoche para actualizar «hoy» y los vencidos
 
   const visible = useMemo(() => {
     const f = tasks.filter((t) =>
@@ -58,7 +60,7 @@ export function TaskList({ tasks, onOpen, onQuickAdd, onSetStatus }: Props) {
       count={open}
       className="area-tasks"
       actions={
-        <div className="segmented" role="tablist">
+        <div className="segmented" role="group" aria-label="Filtrar tareas">
           {(
             [
               ['open', 'Abiertas'],
@@ -67,7 +69,7 @@ export function TaskList({ tasks, onOpen, onQuickAdd, onSetStatus }: Props) {
               ['all', 'Todas'],
             ] as [Filter, string][]
           ).map(([key, label]) => (
-            <button key={key} className={filter === key ? 'active' : ''} onClick={() => setFilter(key)} role="tab" aria-selected={filter === key}>
+            <button key={key} className={filter === key ? 'active' : ''} onClick={() => setFilter(key)} aria-pressed={filter === key}>
               {label}
             </button>
           ))}
@@ -75,7 +77,7 @@ export function TaskList({ tasks, onOpen, onQuickAdd, onSetStatus }: Props) {
       }
     >
       <form className="quick-add" onSubmit={submit}>
-        <input className="input" placeholder="Añadir tarea rápida y pulsar Enter…" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} disabled={busy} />
+        <input className="input" aria-label="Nueva tarea rápida" placeholder="Añadir tarea rápida y pulsar Enter…" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} disabled={busy} />
       </form>
       {visible.length === 0 ? (
         <div className="empty">No hay tareas en esta vista.</div>
@@ -98,7 +100,17 @@ export function TaskList({ tasks, onOpen, onQuickAdd, onSetStatus }: Props) {
                   {t.status === 'done' ? '✓' : ''}
                 </button>
                 <div className="task-main">
-                  <div className="task-title">{t.title}</div>
+                  <div className="task-title">
+                    <button
+                      className="task-title-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpen(t);
+                      }}
+                    >
+                      {t.title}
+                    </button>
+                  </div>
                   <div className="task-meta">
                     <span className={`prio prio-${t.priority}`} title={`Prioridad ${t.priority}`} />
                     {t.due && (

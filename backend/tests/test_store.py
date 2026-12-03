@@ -154,3 +154,25 @@ def test_atomic_write_cleans_tmp_on_failure(tmp_path, monkeypatch):
 
 def test_reserved_windows_names_get_suffix(repo):
     assert repo.create(TaskCreate(title="Con")).id == "con-item"
+
+
+# ---------------------------------------------------------------- Oleada 2 (bajas)
+def test_empty_frontmatter_is_understood():
+    assert parse_markdown("---\n---\ncuerpo") == ({}, "cuerpo")
+    assert parse_markdown("---\r\n---\r\n") == ({}, "")
+
+
+def test_trash_keeps_every_copy_even_in_the_same_second(repo, tmp_path):
+    for _ in range(3):
+        repo.delete(repo.create(TaskCreate(title="Igual")).id)
+    assert len(list((tmp_path / ".trash" / "tasks").glob("igual.*.md"))) == 3
+
+
+def test_daily_report_orders_by_priority_not_alphabetically():
+    from app.services.reports import build_daily_report
+
+    today = date(2026, 12, 5)
+    mk = lambda i, p: Task(id=i, title=i, due=today, time="09:00", priority=p)  # noqa: E731
+    out = build_daily_report([mk("tm", "medium"), mk("tl", "low"), mk("th", "high")], today)
+    section = out.split("## 📅 Para hoy")[1].split("##")[0]
+    assert section.index("**th**") < section.index("**tm**") < section.index("**tl**")

@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react';
 // imágenes, formularios, objetos y <base>. La CSP de producción vive en nginx.conf.
 const DEV_CSP = [
   "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'self'",

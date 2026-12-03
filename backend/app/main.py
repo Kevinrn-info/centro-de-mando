@@ -21,7 +21,7 @@ from app.auth import require_user, session_key
 from app.config import Settings, get_settings
 from app.models import Note, Task
 from app.security import SecurityMiddleware
-from app.services.watcher import ChangeBroadcaster, watch_data_dir
+from app.services.watcher import ChangeBroadcaster, WatcherStatus, watch_data_dir
 from app.storage import MarkdownStore, Repository
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -34,14 +34,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        stop = asyncio.Event()
+        stop = app.state.stop_event
         watcher = asyncio.create_task(
-            watch_data_dir(data_dir, app.state.broadcaster, stop, settings.watch_force_polling)
+            watch_data_dir(
+                data_dir, app.state.broadcaster, stop, settings.watch_force_polling, app.state.watcher_status
+            )
         )
         try:
             yield
         finally:
-            stop.set()
+            stop.set()  # corta también los streams SSE abiertos
             watcher.cancel()
 
     app = FastAPI(
@@ -64,6 +66,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.state.settings = settings
     app.state.broadcaster = ChangeBroadcaster()
+    app.state.watcher_status = WatcherStatus()
+    app.state.stop_event = asyncio.Event()
     app.state.tasks = Repository(MarkdownStore(data_dir / "tasks"), Task)
     app.state.notes = Repository(MarkdownStore(data_dir / "notes"), Note)
     # Solo se crea/lee la clave de sesión si el login está activado.

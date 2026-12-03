@@ -50,7 +50,7 @@ def build_daily_report(tasks: list[Task], today: date, now: datetime | None = No
     open_tasks = [t for t in tasks if t.status != "done"]
     overdue = sorted((t for t in open_tasks if t.due and t.due < today), key=lambda t: t.due)
     due_today = sorted(
-        (t for t in open_tasks if t.due == today), key=lambda t: (t.time or "99", t.priority)
+        (t for t in open_tasks if t.due == today), key=lambda t: (t.time or "99", _PRIO_SCORE[t.priority])
     )
     doing = [t for t in open_tasks if t.status == "doing"]
     week_end = today + timedelta(days=7)

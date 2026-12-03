@@ -37,6 +37,10 @@ copy .env.example .env
 docker compose up --build -d      # http://localhost:8080
 ```
 
+La imagen del backend no incluye las librerías de Google salvo que se pidan
+(`$env:INSTALL_GOOGLE='true'; docker compose build`). El contenedor no lee `.env` (solo
+compose, para sustituir `${...}`). Ver [Integración con Google](docs/integracion-google.md#con-docker).
+
 ## Reporte diario a las 7:00
 
 ```powershell

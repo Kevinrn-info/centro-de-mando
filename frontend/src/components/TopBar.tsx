@@ -34,7 +34,7 @@ export function TopBar({ projects, project, onProject, live, onNewTask, onReport
         {longDate(todayISO())} · {hhmm}
       </span>
       <div className="topbar-spacer" />
-      <select className="select" style={{ width: 200 }} value={project} onChange={(e) => onProject(e.target.value)} aria-label="Filtrar por proyecto">
+      <select className="select project-select" value={project} onChange={(e) => onProject(e.target.value)} aria-label="Filtrar por proyecto">
         <option value="">Todos los proyectos</option>
         {projects.map((p) => (
           <option key={p} value={p}>
@@ -42,7 +42,7 @@ export function TopBar({ projects, project, onProject, live, onNewTask, onReport
           </option>
         ))}
       </select>
-      <span className="live" title={live ? 'Sincronizado con la carpeta data/' : 'Sin conexión con la API'}>
+      <span className="live" role="status" title={live ? 'Sincronizado con la carpeta data/' : 'Sin conexión con la API'}>
         <span className={`live-dot ${live ? 'on' : ''}`} />
         {live ? 'en vivo' : 'desconectado'}
       </span>

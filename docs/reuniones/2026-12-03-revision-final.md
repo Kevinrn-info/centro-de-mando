@@ -1,6 +1,6 @@
 # Revisión final — 2026-12-03
 
-- Estado: **aprobado por el usuario — oleada 1 en curso** (ver §7)
+- Estado: **oleada 1 commiteada (03416d7, rama `revision-final`); oleada 2 en verificación** (ver §7 y §8)
 - Moderador: arquitecto · Participantes: backend, frontend, seguridad, arquitecto
 - Base: 4 informes de revisión (fase 1). Verificaciones de partida: pytest 49 ok, ruff ok,
   `npm run build` ok, `npm audit`/`pip-audit` 0, `docker compose config -q` ok.
@@ -92,7 +92,7 @@ Estado (2026-12-03): **U1 aprobado y hecho**, **U8 resuelto**; **U2–U7 pendien
 | Control de conflictos de edición (`updated`/ETag) | Aplazado | Cambia el contrato de la API; va al mismo ADR |
 | GET idempotente para reportes | Aplazado | Basta con evitar el doble POST en el frontend (F12) |
 | CSP de dev si rompe HMR | Aplazado si falla | Lo esencial es DOMPurify estricto |
-| Borrar `delete_task/delete_event` | Aplazado | Se decide en O2 (B6) si se conectan |
+| Borrar `delete_task/delete_event` | Aplazado | En O2 solo se usan para borrar el remoto anterior al pasar de evento a tarea o al revés. Los borrados locales **no** se propagan a Google: va al ADR de sincronización bidireccional |
 | Memoización / rendimiento React | Aplazado | Sin problema medido |
 | `pip-compile` con hashes | Aplazado | Coste alto en Windows; se fijan versiones exactas mientras tanto |
 | `env_file: .env` general en compose | Descartado | Pasaría secretos de más al contenedor; usar variables explícitas y secrets |
@@ -158,3 +158,16 @@ Estado (2026-12-03): **U1 aprobado y hecho**, **U8 resuelto**; **U2–U7 pendien
 - En «Reglas», añadir: «Instalar paquetes siempre con `.venv/Scripts/python -m pip`; si se copia
   el proyecto, recrear el venv (`python -m venv --clear backend/.venv` + `setup.ps1`).»
 - En «Reglas», añadir: «Login con Google opcional (`CDM_AUTH_ENABLED`); ver ADR 0002 y 0003.»
+
+## 8. Oleada 2 — hecho (pendiente de verificación y commit)
+
+| Agente | Resumen |
+|---|---|
+| BE | **A6:** `ARG INSTALL_GOOGLE=false` + `build.args`; `private` sigue `internal: true`. **PY:** imagen `python:3.12-slim`; arranque `uvicorn app.main:create_app --factory --timeout-graceful-shutdown 5` (3 en `dev.ps1`). **B5:** `CDM_TIMEZONE` (valor configurado → `TZ` → desfase local explícito; mal escrito → UTC con aviso). **B6/B7:** sync con lock (409 si está en curso), ids de evento deterministas, al pasar de evento a tarea (o al revés) se borra el remoto anterior; respuesta `{ok, tasks_pushed, events_pushed, removed, errors}` (`ok:false` = parcial, 200; 502 si todo falla; 409 sin autorizar), sin rutas en los errores; los borrados locales **no** se propagan (aplazado). **B8/B9:** SSE con corte al apagar; vigilante con backoff; `/api/health` → `{status, watcher_alive}` (sin `listeners`). **Bajas:** `allowed_hosts` por defecto sin `backend` (compose lo añade), ruff 0.17.6 en pre-commit y `requirements-dev.txt`, pins exactos de Google, `pids_limit` en frontend. Tests nuevos: `test_sync.py`, `test_watcher.py`, `test_cli.py` |
+| FE | **F7–F9/F11:** Modal accesible, lista y calendario con teclado, `.cal-add` táctil, contraste. **nginx:** `/assets/` con `expires 1y`, `location = /index.html` con `expires -1`, sin `add_header` en `location`. **Bajas FE:** hook `useToday` (cambio de día a medianoche), fechas, exportación de imagen (`ShareCard`, `exportImage`), `TopBar`, tipos |
+| SEG | Revisión de compose, nginx, `markdown.ts` y `Login.tsx`; `docs/seguridad.md` (en curso) |
+| ARQ | Documentado en `integracion-google.md` (`CDM_TIMEZONE`, contrato del sync, `INSTALL_GOOGLE`, borrados no propagados), `arquitectura.md` (arranque, `/api/health`, `allowed_hosts`, API), `README.md` (Docker); ADR 0003 actualizado (Decisión 1 ya implementada; sigue «propuesto», U2–U4 pendientes) |
+
+Pendiente para cerrar O2: criterio §5 (pytest + ruff, `npm run build`, `docker compose config -q`) y commit.
+Texto propuesto para `CLAUDE.md` (U6): la fila «Backend solo» de §7 pasa a
+`uvicorn app.main:create_app --factory --reload --host 127.0.0.1`.

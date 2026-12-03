@@ -31,7 +31,7 @@ class Settings(BaseSettings):
         "http://localhost:8080",
         "http://127.0.0.1:8080",
     ]
-    allowed_hosts: list[str] = ["localhost", "127.0.0.1", "backend"]
+    allowed_hosts: list[str] = ["localhost", "127.0.0.1"]  # en Docker, compose añade "backend"
 
     # En Docker sobre Windows los eventos de archivos no cruzan el bind-mount: usar polling.
     watch_force_polling: bool = False
@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     google_token_file: Path = PROJECT_ROOT / "secrets" / "google_token.json"
     google_tasklist_id: str = "@default"
     google_calendar_id: str = "primary"
+    # Zona horaria IANA (p. ej. Europe/Madrid) para los eventos de Calendar. Vacío = la del sistema
+    # (variable TZ) o, si no se conoce el nombre, el desfase horario local de cada evento.
+    timezone: str | None = None
 
     # Login con Google (desactivado por defecto; ver docs/integracion-google.md).
     # Con auth_enabled=true toda la API (salvo /api/health y /api/auth/*) exige sesión.
